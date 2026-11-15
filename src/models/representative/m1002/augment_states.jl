@@ -309,8 +309,12 @@ if parse(Int, SubString(subspec(m),3,subspec_ind)) >= 87 && subspec(m) ∉ ["ss2
     RRR_aug[endo_new[:e_corepce_t], exo[:corepce_sh]] = 1.0
 
     # Measurement Error on GDP and GDI
+    # ss115: the sd of the GDP measurement error in 2020Q1-Q2 is κ_std_bcshocks * σ_gdp (QQ in measurement.jl), and
+    # the gdi_sh loading of e_gdp (which keeps corr(e_gdp, e_gdi) = ρ_gdpvar) uses that same sd, as ss114 does with its
+    # regime-2 σ_gdp. κ_std_bcshocks is 1.0 (bitwise σ_gdp) in every other regime.
+    σ_gdp_eff = subspec(m) == "ss115" ? m[:κ_std_bcshocks] * m[:σ_gdp] : m[:σ_gdp]
     RRR_aug[endo_new[:e_gdp_t], exo[:gdp_sh]], RRR_aug[endo_new[:e_gdp_t], exo[:gdi_sh]] =
-        gdp_gdi_meas_err_loadings(m[:ρ_gdpvar], m[:σ_gdp], m[:σ_gdi];
+        gdp_gdi_meas_err_loadings(m[:ρ_gdpvar], σ_gdp_eff, m[:σ_gdi];
                                   legacy = use_legacy_gdp_gdi_meas_err_loadings(m))
 
     RRR_aug[endo_new[:e_gdi_t], exo[:gdi_sh]] = 1.0

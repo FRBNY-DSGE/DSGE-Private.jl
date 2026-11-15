@@ -426,7 +426,7 @@ Initializes the model's settings as per sub specification. These settings are in
 function init_settings!(m::Model1002)
     subspec_int = parse(Int, subspec(m)[3:end])
 
-    if subspec_int in (104, 114)
+    if subspec_int in (104, 114, 115)   # ss115 = ss114 with COVID-period restrictions (see ss115!)
         m <= Setting(:mon_anticipated_ait_shocks, [1, 2, 3, 4, 5, 6])
         m <= Setting(:expected_ffr, [1, 2, 3, 4, 5, 6])
         m <= Setting(:all_ffr_qs, [1, 2, 3, 4, 5, 6])
@@ -899,10 +899,18 @@ buted to steady-state inflation.",
                        tex_label = "\\kappa_{pce}")
     end
 
+    # ss115: only κ_std_bcshocks (no κ_covid, no κ_pce). One common COVID scale of the sd of 8 standard shocks
+    # in 2020Q1-Q2 (QQ in measurement.jl); its regimes (1 fixed at 1, 2 free, bounds (0, 20)) are set in ss115!
+    if subspec(m) == "ss115"
+        m <= parameter(:κ_std_bcshocks, 1.0, (0.0, 20.0), (0.0, 20.0), ModelConstructors.Untransformed(), Distributions.Gamma(4., 1/3), fixed=false,
+                       description="κ_std_bcshocks: common scaling factor of the sd of 8 standard shocks in 2020Q1-Q2 (ss115)",
+                       tex_label="\\kappa_{bcshocks}")
+    end
+
     # ss114 has no pgap/ygap states but keeps these two fixed parameters (unused), so that the subspec
     # chain it shares with ss104 (ss62!-ss97!) works unchanged and the parameter vector equals ss104's
     if (haskey(get_settings(m), :add_initialize_pgap_ygap_pseudoobs) ?
-        get_setting(m, :add_initialize_pgap_ygap_pseudoobs) : false) || subspec(m) == "ss114"
+        get_setting(m, :add_initialize_pgap_ygap_pseudoobs) : false) || subspec(m) in ("ss114", "ss115")
         m <= parameter(:σ_pgap, 0., (0., 1e2), (0., 5.), ModelConstructors.Exponential(),
                        RootInverseGamma(2. * (20.)^2 ./ .1, sqrt((4.)^2  + .1)), fixed=true,
                        tex_label="\\sigma_{pgap}")
@@ -1423,6 +1431,8 @@ function parameter_groupings(m::Model1002)
             if subspec(m) != "ss207"
                 push!(covid, :κ_pce)
             end
+        elseif subspec(m) == "ss115"
+            push!(covid, :κ_std_bcshocks)
         end
         for (sh, ant_num) in get_setting(m, :antshocks)
             for i in 1:ant_num
@@ -1471,7 +1481,7 @@ function parameter_groupings(m::Model1002)
         push!(excl_params_sym, :κ_pce)
     end
     if (haskey(get_settings(m), :add_initialize_pgap_ygap_pseudoobs) ?
-        get_setting(m, :add_initialize_pgap_ygap_pseudoobs) : false) || subspec(m) == "ss114"
+        get_setting(m, :add_initialize_pgap_ygap_pseudoobs) : false) || subspec(m) in ("ss114", "ss115")
         push!(excl_params_sym, :σ_pgap, :σ_ygap)
     end
     if haskey(get_settings(m), :add_iid_cond_obs_gdp_meas_err) ?

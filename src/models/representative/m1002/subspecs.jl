@@ -141,6 +141,8 @@ function init_subspec!(m::Model1002)
         return ss104!(m)
     elseif subspec(m) == "ss114"
         return ss114!(m)
+    elseif subspec(m) == "ss115"
+        return ss115!(m)
     elseif subspec(m) == "ss110"
         return ss110!(m)
     elseif subspec(m) == "ss205"
@@ -7261,6 +7263,79 @@ function ss114!(m)
     for k in (:pgap_type, :ygap_type, :pgap_value, :ygap_value)
         delete!(get_settings(m), k)
     end
+
+    ModelConstructors.toggle_regime!(m.parameters, 1)
+end
+
+"""
+```
+ss115!(m::Model1002)
+```
+
+ss115 is ss114 with these restrictions, all in the COVID period (chosen by a Bayes-factor search, route C spec
+"re_G2" of work/ss115/sddr). Model regimes: 2 = 2020Q1, 3 = 2020Q2, 4 = 2020Q3, 5 = 2020Q4.
+1. No 2020Q4 COVID shocks: σ_φ, σ_ziid and σ_biidc map model regime 5 to their parameter regime 1 (fixed at 0);
+   their regime 3 is fixed (unused).
+2. No contemporaneous σ_biidc at all: σ_biidc maps model regimes 2-4 to its regime 1 (fixed at 0); regime 2 is
+   fixed (unused). The anticipated σ_biidc1 (regime 2, model regimes 4-5) stays free as in ss114.
+3. Unscaled: σ_ztil, σ_λ_f, σ_lr, σ_gdi (model regimes 2-3) and σ_gdpdef (2-4) take their pre-COVID (regime-1)
+   value; their regime 2 is fixed (unused).
+4. One common κ: σ_g, σ_b, σ_μ, σ_λ_w, σ_σ_ω, σ_π_star, σ_tfp, σ_gdp map every model regime to regime 1 (regime 2
+   fixed, unused), and their QQ in 2020Q1-Q2 (model regimes 2-3) is (κ σ[1])^2 with κ = κ_std_bcshocks (measurement.jl).
+   κ_std_bcshocks: regime 1 fixed at 1.0, regime 2 free (Gamma(4, 1/3), as ss207; bounds (0, 20)); model regimes
+   2-3 -> 2, all others -> 1.
+Everything else is ss114's.
+"""
+function ss115!(m)
+    ss114!(m)
+
+    n_reg = get_setting(m, :n_regimes)
+    regime_dates = get_setting(m, :regime_dates)
+    @assert regime_dates[2] == Date(2020, 3, 31) && regime_dates[3] == Date(2020, 6, 30) &&
+        regime_dates[4] == Date(2020, 9, 30) && regime_dates[5] == Date(2020, 12, 31) "ss115 expects 2020Q1-Q4 in regimes 2-5"
+    m2p = get_setting(m, :model2para_regime)
+    rv(k, r) = ModelConstructors.regime_val(m[k], r)
+    rf(k, r) = (p = m[k]; haskey(p.regimes, :fixed) && haskey(p.regimes[:fixed], r) ? p.regimes[:fixed][r] : p.fixed)
+    # ss114's maps (asserted): r => parameter regime
+    covid3  = Dict(r => (r == 1 ? 1 : r <= 4 ? 2 : r == 5 ? 3 : 1) for r in 1:n_reg)   # 1 | 2-4 | 5 | 6+
+    std23   = Dict(r => (r in 2:3 ? 2 : 1) for r in 1:n_reg)
+    std24   = Dict(r => (r in 2:4 ? 2 : 1) for r in 1:n_reg)
+    all1    = Dict(r => 1 for r in 1:n_reg)
+    # new Dicts throughout (some m2p entries share one Dict object)
+
+    # 1-2. COVID shocks: off in 2020Q4; σ_biidc off everywhere
+    for k in (:σ_φ, :σ_ziid, :σ_biidc)
+        @assert Dict(m2p[k]) == covid3 "ss115: unexpected ss114 regime map of $k: $(m2p[k])"
+        @assert length(m[k].regimes[:value]) == 3 && rv(k, 1) == 0.0 && rf(k, 1) && !rf(k, 2) && !rf(k, 3) "ss115: unexpected ss114 regimes of $k"
+        m2p[k] = k == :σ_biidc ? copy(all1) : Dict(r => (r in 2:4 ? 2 : 1) for r in 1:n_reg)
+        set_regime_fixed!(m[k], 3, true)
+    end
+    set_regime_fixed!(m[:σ_biidc], 2, true)
+    @assert Dict(m2p[:σ_biidc1]) == Dict(r => (r in 4:5 ? 2 : 1) for r in 1:n_reg) && !rf(:σ_biidc1, 2) "ss115: unexpected ss114 σ_biidc1"
+
+    # 3-4. standard shocks and measurement errors: COVID value = pre-COVID value (unscaled), or κ times it
+    UNSCALED23 = (:σ_ztil, :σ_λ_f, :σ_lr, :σ_gdi)
+    KAPPA23    = (:σ_g, :σ_b, :σ_μ, :σ_λ_w, :σ_σ_ω, :σ_π_star, :σ_tfp, :σ_gdp)   # QQ scaled by κ in measurement.jl
+    for k in (UNSCALED23..., KAPPA23..., :σ_gdpdef)
+        @assert Dict(m2p[k]) == (k == :σ_gdpdef ? std24 : std23) "ss115: unexpected ss114 regime map of $k: $(m2p[k])"
+        @assert length(m[k].regimes[:value]) == 2 && !rf(k, 1) && !rf(k, 2) "ss115: unexpected ss114 regimes of $k"
+        m2p[k] = copy(all1)
+        set_regime_fixed!(m[k], 1, false)                  # creates the :fixed and :valuebounds entries of regime 1 (= p.valuebounds)
+        set_regime_fixed!(m[k], 2, true)
+    end
+
+    # κ_std_bcshocks (as ss207's, with bounds (0, 20) in regime 2: ss114's COVID/pre-COVID sd ratios are 3-14)
+    @assert !haskey(m2p, :κ_std_bcshocks) && !haskey(m.keys, :κ_covid) && !haskey(m.keys, :κ_pce)
+    p = m[:κ_std_bcshocks]
+    set_regime_val!(p, 1, 1.0)
+    set_regime_val!(p, 2, 1.0)
+    set_regime_fixed!(p, 1, true)                       # valuebounds (1, 1)
+    set_regime_fixed!(p, 2, false)
+    set_regime_prior!(p, 1, p.prior)
+    set_regime_prior!(p, 2, p.prior)
+    set_regime_valuebounds!(p, 2, (0.0, 20.0))
+    m2p[:κ_std_bcshocks] = copy(std23)
+    m <= Setting(:model2para_regime, m2p)
 
     ModelConstructors.toggle_regime!(m.parameters, 1)
 end
