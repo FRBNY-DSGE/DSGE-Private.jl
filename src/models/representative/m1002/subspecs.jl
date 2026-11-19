@@ -143,6 +143,8 @@ function init_subspec!(m::Model1002)
         return ss114!(m)
     elseif subspec(m) == "ss115"
         return ss115!(m)
+    elseif subspec(m) == "ss116"
+        return ss116!(m)
     elseif subspec(m) == "ss110"
         return ss110!(m)
     elseif subspec(m) == "ss205"
@@ -7336,6 +7338,38 @@ function ss115!(m)
     set_regime_valuebounds!(p, 2, (0.0, 20.0))
     m2p[:κ_std_bcshocks] = copy(std23)
     m <= Setting(:model2para_regime, m2p)
+
+    ModelConstructors.toggle_regime!(m.parameters, 1)
+end
+
+"""
+```
+ss116!(m::Model1002)
+```
+
+ss116 is ss115 plus a transitory shock to TFP growth, and one cleanup:
+1. New state z_tr_t = ρ_ztr z_tr_{t-1} + z_tr_sh_t (shock sd σ_ztr), which enters the growth rate of the stochastic
+   trend one for one (z_t = ... + z_tr_t) and E_t z_{t+1} with coefficient ρ_ztr (eqcond.jl). The state, equation and
+   shock are appended after all of ss115's (init_model_indices!). ρ_ztr (BetaAlt(0.5, 0.2), fixed at 0 for now, so
+   z_tr is an iid growth shock = a permanent level shift) and σ_ztr (RootInverseGamma(2, 0.5), free) are defined in
+   init_parameters!. Both have a single regime: σ_ztr takes the same value in every model regime (unscaled in COVID;
+   not among the κ_std_bcshocks shocks).
+2. σ_condgdp and σ_condcorepce regime 2 (which enter only the conditioning quarter, after the estimation sample) are
+   fixed at their default values (ss104!: sig_condgdp σ_gdp and sig_condcorepce σ_corepce at the defaults).
+Everything else is ss115's.
+"""
+function ss116!(m)
+    ss115!(m)
+
+    @assert haskey(m.keys, :ρ_ztr) && haskey(m.keys, :σ_ztr) && isempty(m[:ρ_ztr].regimes) && isempty(m[:σ_ztr].regimes)
+    @assert m[:ρ_ztr].fixed && m[:ρ_ztr].value == 0.0 && !m[:σ_ztr].fixed
+    m2p = get_setting(m, :model2para_regime)
+    @assert !haskey(m2p, :ρ_ztr) && !haskey(m2p, :σ_ztr)
+    for k in (:σ_condgdp, :σ_condcorepce)
+        p = m[k]
+        @assert length(p.regimes[:value]) == 2 && p.regimes[:fixed][1] && !p.regimes[:fixed][2] "ss116: unexpected ss115 regimes of $k"
+        set_regime_fixed!(p, 2, true)                    # at its current (default) regime-2 value
+    end
 
     ModelConstructors.toggle_regime!(m.parameters, 1)
 end

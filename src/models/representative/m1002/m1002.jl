@@ -348,6 +348,14 @@ function init_model_indices!(m::Model1002)
         push!(exogenous_shocks, :condcorepce_sh)
     end
 
+    # ss116: transitory TFP-growth process z_tr, appended after every other state, equation and shock (so their
+    # indices are ss115's)
+    if subspec(m) == "ss116"
+        push!(endogenous_states, :z_tr_t)
+        push!(equilibrium_conditions, :eq_z_tr)
+        push!(exogenous_shocks, :z_tr_sh)
+    end
+
     # Observables
     observables = keys(m.observable_mappings)
 
@@ -426,7 +434,7 @@ Initializes the model's settings as per sub specification. These settings are in
 function init_settings!(m::Model1002)
     subspec_int = parse(Int, subspec(m)[3:end])
 
-    if subspec_int in (104, 114, 115)   # ss115 = ss114 with COVID-period restrictions (see ss115!)
+    if subspec_int in (104, 114, 115, 116)   # ss115 = ss114 with COVID-period restrictions (see ss115!); ss116 = ss115 + z_tr (see ss116!)
         m <= Setting(:mon_anticipated_ait_shocks, [1, 2, 3, 4, 5, 6])
         m <= Setting(:expected_ffr, [1, 2, 3, 4, 5, 6])
         m <= Setting(:all_ffr_qs, [1, 2, 3, 4, 5, 6])
@@ -901,16 +909,29 @@ buted to steady-state inflation.",
 
     # ss115: only κ_std_bcshocks (no κ_covid, no κ_pce). One common COVID scale of the sd of 8 standard shocks
     # in 2020Q1-Q2 (QQ in measurement.jl); its regimes (1 fixed at 1, 2 free, bounds (0, 20)) are set in ss115!
-    if subspec(m) == "ss115"
+    if subspec(m) in ("ss115", "ss116")
         m <= parameter(:κ_std_bcshocks, 1.0, (0.0, 20.0), (0.0, 20.0), ModelConstructors.Untransformed(), Distributions.Gamma(4., 1/3), fixed=false,
                        description="κ_std_bcshocks: common scaling factor of the sd of 8 standard shocks in 2020Q1-Q2 (ss115)",
                        tex_label="\\kappa_{bcshocks}")
     end
 
+    # ss116: transitory shock to TFP growth, z_tr_t = ρ_ztr z_tr_{t-1} + z_tr_sh_t, entering z_t (the growth rate of
+    # the stochastic trend) one for one (eqcond.jl). Single-regime parameters: the same value in every model regime,
+    # so σ_ztr is unscaled in COVID (not among the κ_std_bcshocks shocks). ρ_ztr is fixed at 0 for now (iid growth
+    # shock = permanent level shift); its prior is ρ_z_p's.
+    if subspec(m) == "ss116"
+        m <= parameter(:ρ_ztr, 0.0, (0.0, 1.0), (0.0, 1.0), ModelConstructors.SquareRoot(), BetaAlt(0.5, 0.2), fixed=true,
+                       description="ρ_ztr: AR(1) coefficient of the transitory TFP-growth process z_tr (ss116; fixed at 0).",
+                       tex_label="\\rho_{z^{tr}}")
+        m <= parameter(:σ_ztr, 0.1, (0.0, 5.0), (0.0, 5.0), ModelConstructors.Exponential(), RootInverseGamma(2, 0.5), fixed=false,
+                       description="σ_ztr: The standard deviation of the shock to the transitory TFP-growth process z_tr (ss116).",
+                       tex_label="\\sigma_{z^{tr}}")
+    end
+
     # ss114 has no pgap/ygap states but keeps these two fixed parameters (unused), so that the subspec
     # chain it shares with ss104 (ss62!-ss97!) works unchanged and the parameter vector equals ss104's
     if (haskey(get_settings(m), :add_initialize_pgap_ygap_pseudoobs) ?
-        get_setting(m, :add_initialize_pgap_ygap_pseudoobs) : false) || subspec(m) in ("ss114", "ss115")
+        get_setting(m, :add_initialize_pgap_ygap_pseudoobs) : false) || subspec(m) in ("ss114", "ss115", "ss116")
         m <= parameter(:σ_pgap, 0., (0., 1e2), (0., 5.), ModelConstructors.Exponential(),
                        RootInverseGamma(2. * (20.)^2 ./ .1, sqrt((4.)^2  + .1)), fixed=true,
                        tex_label="\\sigma_{pgap}")
@@ -1431,7 +1452,7 @@ function parameter_groupings(m::Model1002)
             if subspec(m) != "ss207"
                 push!(covid, :κ_pce)
             end
-        elseif subspec(m) == "ss115"
+        elseif subspec(m) in ("ss115", "ss116")
             push!(covid, :κ_std_bcshocks)
         end
         for (sh, ant_num) in get_setting(m, :antshocks)
@@ -1462,7 +1483,7 @@ function parameter_groupings(m::Model1002)
 
     # Later subspecs add an iid markup process, a lagged COVID shock, and an
     # inflation measurement loading. Put each beside its related parameters.
-    for key in (:σ_λ_f_iid, :ρ_λ_f_iid, :ρ_biidc_sh)
+    for key in (:σ_λ_f_iid, :ρ_λ_f_iid, :ρ_biidc_sh, :ρ_ztr, :σ_ztr)   # ρ_ztr, σ_ztr: ss116
         haskey(m.keys, key) && push!(processes, key)
     end
     haskey(m.keys, :meas_π1) && push!(error, :meas_π1)
@@ -1481,7 +1502,7 @@ function parameter_groupings(m::Model1002)
         push!(excl_params_sym, :κ_pce)
     end
     if (haskey(get_settings(m), :add_initialize_pgap_ygap_pseudoobs) ?
-        get_setting(m, :add_initialize_pgap_ygap_pseudoobs) : false) || subspec(m) in ("ss114", "ss115")
+        get_setting(m, :add_initialize_pgap_ygap_pseudoobs) : false) || subspec(m) in ("ss114", "ss115", "ss116")
         push!(excl_params_sym, :σ_pgap, :σ_ygap)
     end
     if haskey(get_settings(m), :add_iid_cond_obs_gdp_meas_err) ?
@@ -1524,7 +1545,7 @@ function shock_groupings(m::Model1002)
         bet = ShockGroup("b", [:b_sh], RGB(0.3, 0.3, 1.0))
         fin = ShockGroup("FF", [:γ_sh, :μ_e_sh, :σ_ω_sh], RGB(0.29, 0.0, 0.51)) # indigo
         # tfp = ShockGroup("tfp", [:ztil_sh], RGB(1.0, 0.55, 0.0)) # darkorange
-        tfp = ShockGroup("tfp", [:ztil_sh, :zp_sh], RGB(1.0, 0.55, 0.0)) # darkorange
+        tfp = ShockGroup("tfp", haskey(m.exogenous_shocks, :z_tr_sh) ? [:ztil_sh, :zp_sh, :z_tr_sh] : [:ztil_sh, :zp_sh], RGB(1.0, 0.55, 0.0)) # darkorange (ss116: + z_tr_sh)
         pmu = ShockGroup("mkp", [:λ_f_sh, :λ_w_sh], RGB(0.60, 0.80, 0.20)) # yellowgreen
         wmu = ShockGroup("w-mkp", [:λ_w_sh], RGB(0.0, 0.5, 0.5)) # teal
         phi = ShockGroup("phi", [:φ_sh], RGB(0.5, 0.5, 0.))
