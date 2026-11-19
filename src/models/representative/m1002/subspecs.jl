@@ -145,6 +145,8 @@ function init_subspec!(m::Model1002)
         return ss115!(m)
     elseif subspec(m) == "ss116"
         return ss116!(m)
+    elseif subspec(m) == "ss117"
+        return ss117!(m)
     elseif subspec(m) == "ss110"
         return ss110!(m)
     elseif subspec(m) == "ss205"
@@ -7371,6 +7373,24 @@ function ss116!(m)
         set_regime_fixed!(p, 2, true)                    # at its current (default) regime-2 value
     end
 
+    ModelConstructors.toggle_regime!(m.parameters, 1)
+end
+
+"""
+```
+ss117!(m::Model1002)
+```
+
+ss117 is ss116 with the stationary-TFP shock switched off: the z_til shock variance is zero in every model regime
+(QQ[ztil_sh] = 0 in measurement.jl, instead of σ_ztil^2). The parameter vector, free slots and priors are exactly
+ss116's: σ_ztil (RootInverseGamma(2, 0.10)) and ρ_ztil stay free, as dummy parameters that do not enter the ss117
+likelihood (z_til_t ≡ 0; the same holds for η_gz, the ztil_sh loading in eq_g), so their ss117 posterior is their
+prior and carrying them leaves the MDD unchanged. This keeps an ss116 -> ss117 SMC model bridge exact (identical
+layouts and priors: incremental weight Δφ (loglh_117 - loglh_116)).
+"""
+function ss117!(m)
+    ss116!(m)
+    @assert !m[:σ_ztil].fixed && !m[:ρ_ztil].fixed "ss117: σ_ztil and ρ_ztil must stay free (ss116's layout)"
     ModelConstructors.toggle_regime!(m.parameters, 1)
 end
 

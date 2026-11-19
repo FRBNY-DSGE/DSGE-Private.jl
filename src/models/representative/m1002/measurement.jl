@@ -466,15 +466,22 @@ end
 # ss115: one common κ for 8 standard shocks. ss115! maps their σ to parameter regime 1 in every model regime and
 # κ_std_bcshocks to its regime 2 in 2020Q1-Q2 (model regimes 2-3; regime 1, fixed at 1.0, elsewhere), so
 # QQ = (κ σ[1])^2 in 2020Q1-Q2 and σ[1]^2 (bitwise: 1.0 * σ) in every other regime. No Ψ scaling (eqcond).
-if subspec(m) in ("ss115", "ss116")   # ss116 = ss115 + z_tr
+if subspec(m) in ("ss115", "ss116", "ss117")   # ss116 = ss115 + z_tr
     for (sh, σk) in ((:g_sh, :σ_g), (:b_sh, :σ_b), (:μ_sh, :σ_μ), (:λ_w_sh, :σ_λ_w), (:σ_ω_sh, :σ_σ_ω),
                      (:π_star_sh, :σ_π_star), (:tfp_sh, :σ_tfp), (:gdp_sh, :σ_gdp))
         QQ[exo[sh], exo[sh]] = (m[:κ_std_bcshocks] * m[σk])^2
     end
 end
 # ss116: the transitory TFP-growth shock; σ_ztr has a single regime, so the same (unscaled) value in every regime
-if subspec(m) == "ss116"
+if subspec(m) in ("ss116", "ss117")   # ss117 = ss116 with σ_ztil = 0
     QQ[exo[:ztr_sh], exo[:ztr_sh]] = m[:σ_ztr]^2
+end
+# ss117: ss116 with the stationary-TFP (z_til) shock switched off, QQ[ztil_sh] = 0 in every model regime (this is
+# the only place the ss117 likelihood can see σ_ztil: no κ / Ψ scaling of ztil_sh applies to ss115-ss117). σ_ztil
+# and ρ_ztil stay free with their ss116 priors so the parameter vector is ss116's (dummy parameters in ss117:
+# z_til_t ≡ 0, so they do not enter the likelihood; neither does η_gz, the ztil_sh loading in eq_g).
+if subspec(m) == "ss117"
+    QQ[exo[:ztil_sh], exo[:ztil_sh]] = 0.0
 end
 
     if subspec(m) in ["ss86", "ss88", "ss89", "ss90", "ss91", "ss92", "ss94", "ss95", "ss96"]
