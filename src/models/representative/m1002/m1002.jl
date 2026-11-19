@@ -353,7 +353,7 @@ function init_model_indices!(m::Model1002)
     if subspec(m) == "ss116"
         push!(endogenous_states, :z_tr_t)
         push!(equilibrium_conditions, :eq_z_tr)
-        push!(exogenous_shocks, :z_tr_sh)
+        push!(exogenous_shocks, :ztr_sh)
     end
 
     # Observables
@@ -915,7 +915,7 @@ buted to steady-state inflation.",
                        tex_label="\\kappa_{bcshocks}")
     end
 
-    # ss116: transitory shock to TFP growth, z_tr_t = ρ_ztr z_tr_{t-1} + z_tr_sh_t, entering z_t (the growth rate of
+    # ss116: transitory shock to TFP growth, z_tr_t = ρ_ztr z_tr_{t-1} + ztr_sh_t, entering z_t (the growth rate of
     # the stochastic trend) one for one (eqcond.jl). Single-regime parameters: the same value in every model regime,
     # so σ_ztr is unscaled in COVID (not among the κ_std_bcshocks shocks). ρ_ztr is fixed at 0 for now (iid growth
     # shock = permanent level shift); its prior is ρ_z_p's.
@@ -923,7 +923,7 @@ buted to steady-state inflation.",
         m <= parameter(:ρ_ztr, 0.0, (0.0, 1.0), (0.0, 1.0), ModelConstructors.SquareRoot(), BetaAlt(0.5, 0.2), fixed=true,
                        description="ρ_ztr: AR(1) coefficient of the transitory TFP-growth process z_tr (ss116; fixed at 0).",
                        tex_label="\\rho_{z^{tr}}")
-        m <= parameter(:σ_ztr, 0.1, (0.0, 5.0), (0.0, 5.0), ModelConstructors.Exponential(), RootInverseGamma(2, 0.5), fixed=false,
+        m <= parameter(:σ_ztr, 0.1, (0.0, 5.0), (0.0, 5.0), ModelConstructors.Exponential(), RootInverseGamma(2, 0.10), fixed=false,
                        description="σ_ztr: The standard deviation of the shock to the transitory TFP-growth process z_tr (ss116).",
                        tex_label="\\sigma_{z^{tr}}")
     end
@@ -1545,7 +1545,7 @@ function shock_groupings(m::Model1002)
         bet = ShockGroup("b", [:b_sh], RGB(0.3, 0.3, 1.0))
         fin = ShockGroup("FF", [:γ_sh, :μ_e_sh, :σ_ω_sh], RGB(0.29, 0.0, 0.51)) # indigo
         # tfp = ShockGroup("tfp", [:ztil_sh], RGB(1.0, 0.55, 0.0)) # darkorange
-        tfp = ShockGroup("tfp", haskey(m.exogenous_shocks, :z_tr_sh) ? [:ztil_sh, :zp_sh, :z_tr_sh] : [:ztil_sh, :zp_sh], RGB(1.0, 0.55, 0.0)) # darkorange (ss116: + z_tr_sh)
+        tfp = ShockGroup("tfp", haskey(m.exogenous_shocks, :ztr_sh) ? [:ztil_sh, :zp_sh, :ztr_sh] : [:ztil_sh, :zp_sh], RGB(1.0, 0.55, 0.0)) # darkorange (ss116: + ztr_sh)
         pmu = ShockGroup("mkp", [:λ_f_sh, :λ_w_sh], RGB(0.60, 0.80, 0.20)) # yellowgreen
         wmu = ShockGroup("w-mkp", [:λ_w_sh], RGB(0.0, 0.5, 0.5)) # teal
         phi = ShockGroup("phi", [:φ_sh], RGB(0.5, 0.5, 0.))

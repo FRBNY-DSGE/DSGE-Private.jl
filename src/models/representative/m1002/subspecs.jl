@@ -7348,10 +7348,10 @@ ss116!(m::Model1002)
 ```
 
 ss116 is ss115 plus a transitory shock to TFP growth, and one cleanup:
-1. New state z_tr_t = ρ_ztr z_tr_{t-1} + z_tr_sh_t (shock sd σ_ztr), which enters the growth rate of the stochastic
+1. New state z_tr_t = ρ_ztr z_tr_{t-1} + ztr_sh_t (shock sd σ_ztr), which enters the growth rate of the stochastic
    trend one for one (z_t = ... + z_tr_t) and E_t z_{t+1} with coefficient ρ_ztr (eqcond.jl). The state, equation and
    shock are appended after all of ss115's (init_model_indices!). ρ_ztr (BetaAlt(0.5, 0.2), fixed at 0 for now, so
-   z_tr is an iid growth shock = a permanent level shift) and σ_ztr (RootInverseGamma(2, 0.5), free) are defined in
+   z_tr is an iid growth shock = a permanent level shift) and σ_ztr (RootInverseGamma(2, 0.10), free) are defined in
    init_parameters!. Both have a single regime: σ_ztr takes the same value in every model regime (unscaled in COVID;
    not among the κ_std_bcshocks shocks).
 2. σ_condgdp and σ_condcorepce regime 2 (which enter only the conditioning quarter, after the estimation sample) are

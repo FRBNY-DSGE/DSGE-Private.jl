@@ -474,7 +474,7 @@ if subspec(m) in ("ss115", "ss116")   # ss116 = ss115 + z_tr
 end
 # ss116: the transitory TFP-growth shock; σ_ztr has a single regime, so the same (unscaled) value in every regime
 if subspec(m) == "ss116"
-    QQ[exo[:z_tr_sh], exo[:z_tr_sh]] = m[:σ_ztr]^2
+    QQ[exo[:ztr_sh], exo[:ztr_sh]] = m[:σ_ztr]^2
 end
 
     if subspec(m) in ["ss86", "ss88", "ss89", "ss90", "ss91", "ss92", "ss94", "ss95", "ss96"]
