@@ -42,7 +42,7 @@ function eqcond(m::Model1002, reg::Int)
     # production uses to stay consistent with the ss97 cloud, which was estimated without these
     # shocks. New ss104 estimations (legacy loadings off, the default) get them.
     toggle_covid_prop = subspec(m) == "ss207" ||
-        (subspec(m) in ("ss104", "ss114", "ss115", "ss116", "ss117") && !use_legacy_gdp_gdi_meas_err_loadings(m)) # ss114 = ss104 without AIT; ss115 = restricted ss114; ss116 = ss115 + z_tr
+        (subspec(m) in ("ss104", "ss114", "ss115", "ss116", "ss117", "ss118", "ss118f") && !use_legacy_gdp_gdi_meas_err_loadings(m)) # ss114 = ss104 without AIT; ss115 = restricted ss114; ss116 = ss115 + z_tr
 
     for para in m.parameters
         if !isempty(para.regimes)
@@ -58,6 +58,14 @@ function eqcond(m::Model1002, reg::Int)
             end
         end
     end
+
+    # ss118 / ss118f (= ss117 with σ_ztr = 0 too: no z_til and no z_tr shocks, QQ = 0 in measurement.jl): the other
+    # parameters of the two switched-off shocks are replaced by fixed values, so the ss118 likelihood is bitwise
+    # invariant to them (ss118 carries ρ_ztil, η_gz as free dummy parameters; ss118f fixes them at 0).
+    # ρ_ztil -> 0 (z_til_t ≡ 0 anyway), η_gz -> 0 (the ztil_sh loading in eq_g), ρ_ztr -> 0 (already fixed at 0).
+    no_ztil_ztr = subspec(m) in ("ss118", "ss118f")
+    ρ_ztil_eff  = no_ztil_ztr ? 0.0 : m[:ρ_ztil]
+    η_gz_eff    = no_ztil_ztr ? 0.0 : m[:η_gz]
 
     ### ENDOGENOUS STATES ###
 
@@ -370,7 +378,7 @@ function eqcond(m::Model1002, reg::Int)
 
     # Ez_t
     Γ0[eq[:eq_Ez], endo[:Ez_t]]   = 1.
-    Γ0[eq[:eq_Ez], endo[:ztil_t]] = -(m[:ρ_ztil]-1)/(1-m[:α])
+    Γ0[eq[:eq_Ez], endo[:ztil_t]] = -(ρ_ztil_eff-1)/(1-m[:α])   # ss118(f): ρ_ztil -> 0
     Γ0[eq[:eq_Ez], endo[:zp_t]]   = -m[:ρ_z_p]
 
     # Eφ_t
@@ -383,12 +391,12 @@ function eqcond(m::Model1002, reg::Int)
 
     # Neutral technology
     Γ0[eq[:eq_z], endo[:z_t]]    = 1.
-    Γ1[eq[:eq_z], endo[:ztil_t]] = (m[:ρ_ztil] - 1)/(1 - m[:α])
+    Γ1[eq[:eq_z], endo[:ztil_t]] = (ρ_ztil_eff - 1)/(1 - m[:α])   # ss118(f): ρ_ztil -> 0
     Γ0[eq[:eq_z], endo[:zp_t]]   = -1.
     Ψ[eq[:eq_z], exo[:ztil_sh]]     = 1/(1 - m[:α])
 
     Γ0[eq[:eq_ztil], endo[:ztil_t]] = 1.
-    Γ1[eq[:eq_ztil], endo[:ztil_t]] = m[:ρ_ztil]
+    Γ1[eq[:eq_ztil], endo[:ztil_t]] = ρ_ztil_eff   # ss118(f): ρ_ztil -> 0
     Ψ[eq[:eq_ztil], exo[:ztil_sh]]     = 1.
 
     if parse(Int, SubString(subspec(m),3,subspec_ind)) >= 59
@@ -412,19 +420,20 @@ function eqcond(m::Model1002, reg::Int)
 
     # ss116: transitory shock to TFP growth, z_tr_t = ρ_ztr z_tr_{t-1} + ztr_sh_t, one for one in z_t
     # (z_t = ... + z_tr_t), and E_t z_{t+1} = ... + ρ_ztr z_tr_t
-    if subspec(m) in ("ss116", "ss117")   # ss117 = ss116 with σ_ztil = 0
+    if subspec(m) in ("ss116", "ss117", "ss118", "ss118f")   # ss117 = ss116 with σ_ztil = 0; ss118(f): σ_ztr = 0 too
+        ρ_ztr_eff = no_ztil_ztr ? 0.0 : m[:ρ_ztr]   # ss118(f): ρ_ztr -> 0 (its fixed value)
         Γ0[eq[:eq_z_tr], endo[:z_tr_t]] = 1.
-        Γ1[eq[:eq_z_tr], endo[:z_tr_t]] = m[:ρ_ztr]
+        Γ1[eq[:eq_z_tr], endo[:z_tr_t]] = ρ_ztr_eff
         Ψ[eq[:eq_z_tr], exo[:ztr_sh]]  = 1.
         Γ0[eq[:eq_z], endo[:z_tr_t]]    = -1.
-        Γ0[eq[:eq_Ez], endo[:z_tr_t]]   = -m[:ρ_ztr]
+        Γ0[eq[:eq_Ez], endo[:z_tr_t]]   = -ρ_ztr_eff
     end
 
     # Government spending
     Γ0[eq[:eq_g], endo[:g_t]] = 1.
     Γ1[eq[:eq_g], endo[:g_t]] = m[:ρ_g]
     Ψ[eq[:eq_g], exo[:g_sh]]  = 1.
-    Ψ[eq[:eq_g], exo[:ztil_sh]]  = m[:η_gz]
+    Ψ[eq[:eq_g], exo[:ztil_sh]]  = η_gz_eff   # ss118(f): η_gz -> 0
 
     # Asset shock
     Γ0[eq[:eq_b], endo[:b_t]] = 1.

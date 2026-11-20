@@ -147,6 +147,10 @@ function init_subspec!(m::Model1002)
         return ss116!(m)
     elseif subspec(m) == "ss117"
         return ss117!(m)
+    elseif subspec(m) == "ss118"
+        return ss118!(m)
+    elseif subspec(m) == "ss118f"
+        return ss118f!(m)
     elseif subspec(m) == "ss110"
         return ss110!(m)
     elseif subspec(m) == "ss205"
@@ -7391,6 +7395,59 @@ layouts and priors: incremental weight Δφ (loglh_117 - loglh_116)).
 function ss117!(m)
     ss116!(m)
     @assert !m[:σ_ztil].fixed && !m[:ρ_ztil].fixed "ss117: σ_ztil and ρ_ztil must stay free (ss116's layout)"
+    ModelConstructors.toggle_regime!(m.parameters, 1)
+end
+
+"""
+```
+ss118!(m::Model1002)
+```
+
+ss118 is ss115 without the stationary-TFP (z_til) shock, written as ss117 with the transitory TFP-growth shock
+switched off too: QQ[ztil_sh] = QQ[ztr_sh] = 0 in every model regime (measurement.jl), and in eqcond.jl the other
+parameters of the two shocks are replaced by fixed values, ρ_ztil -> 0, η_gz -> 0 (the ztil_sh loading in eq_g) and
+ρ_ztr -> 0 (its fixed value). So the ss118 likelihood is bitwise invariant to σ_ztil, ρ_ztil, η_gz and σ_ztr, and
+zp (ρ_z_p, σ_z_p) is the only persistent productivity-growth shock. The z_til and z_tr states stay in the system
+(≡ 0). The parameter vector, free slots and priors are exactly ss117's (= ss116's): σ_ztil, ρ_ztil, η_gz and σ_ztr
+stay free with their priors, as dummy parameters (their ss118 posterior is their prior), so an ss117 -> ss118 SMC
+model bridge is exact (incremental weight Δφ (loglh_118 - loglh_117)). ss118f is the same model with these four
+fixed at 0 (for forecasting).
+"""
+function ss118!(m)
+    ss117!(m)
+    @assert !m[:σ_ztil].fixed && !m[:ρ_ztil].fixed && !m[:η_gz].fixed && !m[:σ_ztr].fixed "ss118: σ_ztil, ρ_ztil, η_gz, σ_ztr must stay free (ss117's layout)"
+    @assert m[:ρ_ztr].fixed && m[:ρ_ztr].value == 0.0
+    ModelConstructors.toggle_regime!(m.parameters, 1)
+end
+
+"""
+```
+ss118f!(m::Model1002)
+```
+
+ss118f is ss118 (the same likelihood, bitwise) with the four dummy parameters FIXED at 0: σ_ztil (both regimes),
+ρ_ztil, η_gz and σ_ztr (ρ_ztr is already fixed at 0). The parameter vector and slot layout are ss118's (the fixed
+slots stay in the vector), with 4 fewer free slots, and the log prior has no terms for them. For forecasting with
+the ss118 posterior: set those slots of an ss118 cloud to 0 and recompute the log prior (loglh unchanged).
+"""
+function ss118f!(m)
+    ss118!(m)
+    for k in (:ρ_ztil, :η_gz, :σ_ztr)
+        p = m[k]
+        @assert isempty(p.regimes) "ss118f: $k has regimes"
+        m <= parameter(p.key, 0.0, p.valuebounds, p.transform_parameterization, p.transform, get(p.prior);
+                       fixed = true, description = p.description * " (ss118f: fixed at 0, unused)", tex_label = p.tex_label)
+    end
+    p = m[:σ_ztil]
+    @assert sort(collect(keys(p.regimes[:value]))) == [1, 2] && !p.regimes[:fixed][1] && p.regimes[:fixed][2] "ss118f: unexpected σ_ztil regimes"
+    for r in (1, 2)
+        p.regimes[:value][r] = 0.0
+        set_regime_fixed!(p, r, true)                    # valuebounds (0, 0)
+    end
+    m <= parameter(p.key, 0.0, p.valuebounds, p.transform_parameterization, p.transform, get(p.prior);
+                   fixed = true, regimes = p.regimes, description = p.description * " (ss118f: fixed at 0, unused)",
+                   tex_label = p.tex_label)
+    @assert m[:ρ_ztr].fixed && m[:ρ_ztr].value == 0.0
     ModelConstructors.toggle_regime!(m.parameters, 1)
 end
 

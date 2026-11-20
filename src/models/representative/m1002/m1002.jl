@@ -350,7 +350,7 @@ function init_model_indices!(m::Model1002)
 
     # ss116: transitory TFP-growth process z_tr, appended after every other state, equation and shock (so their
     # indices are ss115's)
-    if subspec(m) in ("ss116", "ss117")   # ss117 = ss116 with σ_ztil = 0
+    if subspec(m) in ("ss116", "ss117", "ss118", "ss118f")   # ss117 = ss116 with σ_ztil = 0; ss118(f) = ss117 with σ_ztr = 0 too
         push!(endogenous_states, :z_tr_t)
         push!(equilibrium_conditions, :eq_z_tr)
         push!(exogenous_shocks, :ztr_sh)
@@ -432,9 +432,9 @@ init_settings!(m::Model1002)
 Initializes the model's settings as per sub specification. These settings are intrinsic to building the rest of the model (as opposed to other settings which may just affect the forecasting or estimation process once the model has been created) and are likely to contain dependencies in `subspecs.jl` or `subspecs_builder.jl`.
 """
 function init_settings!(m::Model1002)
-    subspec_int = parse(Int, subspec(m)[3:end])
+    subspec_int = parse(Int, isletter(subspec(m)[end]) ? subspec(m)[3:end-1] : subspec(m)[3:end])   # ss118f: a letter suffix (as subspec_ind elsewhere)
 
-    if subspec_int in (104, 114, 115, 116, 117)   # ss117 = ss116 with σ_ztil = 0; ss115 = ss114 with COVID-period restrictions (see ss115!); ss116 = ss115 + z_tr (see ss116!)
+    if subspec_int in (104, 114, 115, 116, 117, 118)   # ss118 (and ss118f) = ss117 with σ_ztr = 0; ss117 = ss116 with σ_ztil = 0; ss115 = ss114 with COVID-period restrictions (see ss115!); ss116 = ss115 + z_tr (see ss116!)
         m <= Setting(:mon_anticipated_ait_shocks, [1, 2, 3, 4, 5, 6])
         m <= Setting(:expected_ffr, [1, 2, 3, 4, 5, 6])
         m <= Setting(:all_ffr_qs, [1, 2, 3, 4, 5, 6])
@@ -909,7 +909,7 @@ buted to steady-state inflation.",
 
     # ss115: only κ_std_bcshocks (no κ_covid, no κ_pce). One common COVID scale of the sd of 8 standard shocks
     # in 2020Q1-Q2 (QQ in measurement.jl); its regimes (1 fixed at 1, 2 free, bounds (0, 20)) are set in ss115!
-    if subspec(m) in ("ss115", "ss116", "ss117")
+    if subspec(m) in ("ss115", "ss116", "ss117", "ss118", "ss118f")
         m <= parameter(:κ_std_bcshocks, 1.0, (0.0, 20.0), (0.0, 20.0), ModelConstructors.Untransformed(), Distributions.Gamma(4., 1/3), fixed=false,
                        description="κ_std_bcshocks: common scaling factor of the sd of 8 standard shocks in 2020Q1-Q2 (ss115)",
                        tex_label="\\kappa_{bcshocks}")
@@ -919,7 +919,7 @@ buted to steady-state inflation.",
     # the stochastic trend) one for one (eqcond.jl). Single-regime parameters: the same value in every model regime,
     # so σ_ztr is unscaled in COVID (not among the κ_std_bcshocks shocks). ρ_ztr is fixed at 0 for now (iid growth
     # shock = permanent level shift); its prior is ρ_z_p's.
-    if subspec(m) in ("ss116", "ss117")   # ss117 = ss116 with σ_ztil = 0
+    if subspec(m) in ("ss116", "ss117", "ss118", "ss118f")   # ss117 = ss116 with σ_ztil = 0; ss118(f): σ_ztr dummy (ss118) or fixed at 0 (ss118f)
         m <= parameter(:ρ_ztr, 0.0, (0.0, 1.0), (0.0, 1.0), ModelConstructors.SquareRoot(), BetaAlt(0.5, 0.2), fixed=true,
                        description="ρ_ztr: AR(1) coefficient of the transitory TFP-growth process z_tr (ss116; fixed at 0).",
                        tex_label="\\rho_{z^{tr}}")
@@ -931,7 +931,7 @@ buted to steady-state inflation.",
     # ss114 has no pgap/ygap states but keeps these two fixed parameters (unused), so that the subspec
     # chain it shares with ss104 (ss62!-ss97!) works unchanged and the parameter vector equals ss104's
     if (haskey(get_settings(m), :add_initialize_pgap_ygap_pseudoobs) ?
-        get_setting(m, :add_initialize_pgap_ygap_pseudoobs) : false) || subspec(m) in ("ss114", "ss115", "ss116", "ss117")
+        get_setting(m, :add_initialize_pgap_ygap_pseudoobs) : false) || subspec(m) in ("ss114", "ss115", "ss116", "ss117", "ss118", "ss118f")
         m <= parameter(:σ_pgap, 0., (0., 1e2), (0., 5.), ModelConstructors.Exponential(),
                        RootInverseGamma(2. * (20.)^2 ./ .1, sqrt((4.)^2  + .1)), fixed=true,
                        tex_label="\\sigma_{pgap}")
@@ -1452,7 +1452,7 @@ function parameter_groupings(m::Model1002)
             if subspec(m) != "ss207"
                 push!(covid, :κ_pce)
             end
-        elseif subspec(m) in ("ss115", "ss116", "ss117")
+        elseif subspec(m) in ("ss115", "ss116", "ss117", "ss118", "ss118f")
             push!(covid, :κ_std_bcshocks)
         end
         for (sh, ant_num) in get_setting(m, :antshocks)
@@ -1502,7 +1502,7 @@ function parameter_groupings(m::Model1002)
         push!(excl_params_sym, :κ_pce)
     end
     if (haskey(get_settings(m), :add_initialize_pgap_ygap_pseudoobs) ?
-        get_setting(m, :add_initialize_pgap_ygap_pseudoobs) : false) || subspec(m) in ("ss114", "ss115", "ss116", "ss117")
+        get_setting(m, :add_initialize_pgap_ygap_pseudoobs) : false) || subspec(m) in ("ss114", "ss115", "ss116", "ss117", "ss118", "ss118f")
         push!(excl_params_sym, :σ_pgap, :σ_ygap)
     end
     if haskey(get_settings(m), :add_iid_cond_obs_gdp_meas_err) ?
