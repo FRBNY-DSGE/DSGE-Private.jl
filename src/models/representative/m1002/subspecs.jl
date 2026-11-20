@@ -145,6 +145,8 @@ function init_subspec!(m::Model1002)
         return ss115!(m)
     elseif subspec(m) == "ss116"
         return ss116!(m)
+    elseif subspec(m) == "ss119"
+        return ss119!(m)
     elseif subspec(m) == "ss110"
         return ss110!(m)
     elseif subspec(m) == "ss205"
@@ -7371,6 +7373,26 @@ function ss116!(m)
         set_regime_fixed!(p, 2, true)                    # at its current (default) regime-2 value
     end
 
+    ModelConstructors.toggle_regime!(m.parameters, 1)
+end
+
+"""
+```
+ss119!(m::Model1002)
+```
+
+ss119 is ss116 with the measurement error of Fernald (unadjusted) TFP growth in LOG LEVELS instead of growth rates:
+    obs_tfp_t = z_t + α/(1-α) (u_t - u_{t-1}) + e_tfp_t - e_tfp_{t-1},   e_tfp_t = ρ_tfp e_tfp_{t-1} + tfp_sh_t,
+so the error is mean-reverting in growth rates (ss116: + e_tfp_t, an AR(1) error in the growth rate). This is the
+Setting :tfp_me_level (true for ss119 in init_settings!, unless given as a custom setting; see tfp_me_level): the
+augmented state e_tfp_t1 (appended after all of ss116's augmented states) with TTT_aug[e_tfp_t1, e_tfp_t] = 1, and
+ZZ[obs_tfp, e_tfp_t1] = -1. COVID: unchanged from ss116 (sd of tfp_sh = κ_std_bcshocks σ_tfp in 2020Q1-Q2; ss116
+has no separate COVID TFP-error process). Parameters, free slots, priors and regimes are exactly ss116's (σ_tfp
+RootInverseGamma(2, 0.10), ρ_tfp BetaAlt(0.5, 0.2)), so an ss116 -> ss119 SMC model bridge has identical layouts
+(incremental weight Δφ (loglh_119 - loglh_116)). With Setting(:tfp_me_level, false) ss119 is ss116.
+"""
+function ss119!(m)
+    ss116!(m)
     ModelConstructors.toggle_regime!(m.parameters, 1)
 end
 

@@ -120,7 +120,7 @@ function augment_states(m::Model1002, TTT::Matrix{T}, RRR::Matrix{T}, CCC::Vecto
     TTT_aug[endo_new[:u_t1],     endo[:u_t]] = 1.0
     TTT_aug[endo_new[:e_gdp_t1], endo_new[:e_gdp_t]] = 1.0
     TTT_aug[endo_new[:e_gdi_t1], endo_new[:e_gdi_t]] = 1.0
-    if subspec(m) in ["ss14", "ss15", "ss16", "ss18", "ss19"]
+    if subspec(m) in ["ss14", "ss15", "ss16", "ss18", "ss19"] || tfp_me_level(m)   # tfp_me_level: ss119 (TFP ME in levels)
         TTT_aug[endo_new[:e_tfp_t1], endo_new[:e_tfp_t]] = 1.0
     end
 
@@ -312,7 +312,7 @@ if parse(Int, SubString(subspec(m),3,subspec_ind)) >= 87 && subspec(m) ∉ ["ss2
     # ss115: the sd of the GDP measurement error in 2020Q1-Q2 is κ_std_bcshocks * σ_gdp (QQ in measurement.jl), and
     # the gdi_sh loading of e_gdp (which keeps corr(e_gdp, e_gdi) = ρ_gdpvar) uses that same sd, as ss114 does with its
     # regime-2 σ_gdp. κ_std_bcshocks is 1.0 (bitwise σ_gdp) in every other regime.
-    σ_gdp_eff = subspec(m) in ("ss115", "ss116") ? m[:κ_std_bcshocks] * m[:σ_gdp] : m[:σ_gdp]   # ss116 = ss115 + z_tr
+    σ_gdp_eff = subspec(m) in ("ss115", "ss116", "ss119") ? m[:κ_std_bcshocks] * m[:σ_gdp] : m[:σ_gdp]   # ss116 = ss115 + z_tr
     RRR_aug[endo_new[:e_gdp_t], exo[:gdp_sh]], RRR_aug[endo_new[:e_gdp_t], exo[:gdi_sh]] =
         gdp_gdi_meas_err_loadings(m[:ρ_gdpvar], σ_gdp_eff, m[:σ_gdi];
                                   legacy = use_legacy_gdp_gdi_meas_err_loadings(m))

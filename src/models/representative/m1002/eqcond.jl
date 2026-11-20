@@ -42,7 +42,7 @@ function eqcond(m::Model1002, reg::Int)
     # production uses to stay consistent with the ss97 cloud, which was estimated without these
     # shocks. New ss104 estimations (legacy loadings off, the default) get them.
     toggle_covid_prop = subspec(m) == "ss207" ||
-        (subspec(m) in ("ss104", "ss114", "ss115", "ss116") && !use_legacy_gdp_gdi_meas_err_loadings(m)) # ss114 = ss104 without AIT; ss115 = restricted ss114; ss116 = ss115 + z_tr
+        (subspec(m) in ("ss104", "ss114", "ss115", "ss116", "ss119") && !use_legacy_gdp_gdi_meas_err_loadings(m)) # ss114 = ss104 without AIT; ss115 = restricted ss114; ss116 = ss115 + z_tr
 
     for para in m.parameters
         if !isempty(para.regimes)
@@ -412,7 +412,7 @@ function eqcond(m::Model1002, reg::Int)
 
     # ss116: transitory shock to TFP growth, z_tr_t = ρ_ztr z_tr_{t-1} + ztr_sh_t, one for one in z_t
     # (z_t = ... + z_tr_t), and E_t z_{t+1} = ... + ρ_ztr z_tr_t
-    if subspec(m) == "ss116"
+    if subspec(m) in ("ss116", "ss119")   # ss119 = ss116 + TFP ME in levels
         Γ0[eq[:eq_z_tr], endo[:z_tr_t]] = 1.
         Γ1[eq[:eq_z_tr], endo[:z_tr_t]] = m[:ρ_ztr]
         Ψ[eq[:eq_z_tr], exo[:ztr_sh]]  = 1.
