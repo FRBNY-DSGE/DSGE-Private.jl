@@ -235,7 +235,7 @@ function augment_states(m::Model1002, TTT::Matrix{T}, RRR::Matrix{T}, CCC::Vecto
     # e_lr – measurement errors for the two real wage observables built in
     # as exogenous structural shocks.
     TTT_aug[endo_new[:e_lr_t], endo_new[:e_lr_t]]           = m[:ρ_lr]
-    TTT_aug[endo_new[:e_tfp_t], endo_new[:e_tfp_t]]         = m[:ρ_tfp]
+    TTT_aug[endo_new[:e_tfp_t], endo_new[:e_tfp_t]]         = tfp_me_rho(m)   # = m[:ρ_tfp] unless Setting :tfp_me_rho_fixed is a number (ss119: 0.9)
     TTT_aug[endo_new[:e_gdpdef_t], endo_new[:e_gdpdef_t]]   = m[:ρ_gdpdef]
     TTT_aug[endo_new[:e_corepce_t], endo_new[:e_corepce_t]] = m[:ρ_corepce]
     TTT_aug[endo_new[:e_gdp_t], endo_new[:e_gdp_t]]         = m[:ρ_gdp]
@@ -312,7 +312,7 @@ if parse(Int, SubString(subspec(m),3,subspec_ind)) >= 87 && subspec(m) ∉ ["ss2
     # ss115: the sd of the GDP measurement error in 2020Q1-Q2 is κ_std_bcshocks * σ_gdp (QQ in measurement.jl), and
     # the gdi_sh loading of e_gdp (which keeps corr(e_gdp, e_gdi) = ρ_gdpvar) uses that same sd, as ss114 does with its
     # regime-2 σ_gdp. κ_std_bcshocks is 1.0 (bitwise σ_gdp) in every other regime.
-    σ_gdp_eff = subspec(m) in ("ss115", "ss116", "ss119") ? m[:κ_std_bcshocks] * m[:σ_gdp] : m[:σ_gdp]   # ss116 = ss115 + z_tr
+    σ_gdp_eff = subspec(m) in ("ss115", "ss116", "ss119", "ss119f") ? m[:κ_std_bcshocks] * m[:σ_gdp] : m[:σ_gdp]   # ss116 = ss115 + z_tr
     RRR_aug[endo_new[:e_gdp_t], exo[:gdp_sh]], RRR_aug[endo_new[:e_gdp_t], exo[:gdi_sh]] =
         gdp_gdi_meas_err_loadings(m[:ρ_gdpvar], σ_gdp_eff, m[:σ_gdi];
                                   legacy = use_legacy_gdp_gdi_meas_err_loadings(m))

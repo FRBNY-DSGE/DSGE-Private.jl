@@ -145,6 +145,8 @@ function init_subspec!(m::Model1002)
         return ss115!(m)
     elseif subspec(m) == "ss116"
         return ss116!(m)
+    elseif subspec(m) == "ss119f"
+        return ss119f!(m)
     elseif subspec(m) == "ss119"
         return ss119!(m)
     elseif subspec(m) == "ss110"
@@ -7390,9 +7392,35 @@ ZZ[obs_tfp, e_tfp_t1] = -1. COVID: unchanged from ss116 (sd of tfp_sh = κ_std_b
 has no separate COVID TFP-error process). Parameters, free slots, priors and regimes are exactly ss116's (σ_tfp
 RootInverseGamma(2, 0.10), ρ_tfp BetaAlt(0.5, 0.2)), so an ss116 -> ss119 SMC model bridge has identical layouts
 (incremental weight Δφ (loglh_119 - loglh_116)). With Setting(:tfp_me_level, false) ss119 is ss116.
+ρ_tfp = 0.9 (Marco, 20 Nov 2026): the system matrices use Setting :tfp_me_rho_fixed (0.9 by default for ss119; see
+tfp_me_rho) instead of the ρ_tfp slot, which keeps its ss116 prior BetaAlt(0.5, 0.2) and stays free but does not
+enter the likelihood (an exact dummy: the bridge convention for parameters the new model fixes). ss119 with
+Setting(:tfp_me_level, false) and Setting(:tfp_me_rho_fixed, NaN) is ss116. ss119f: ρ_tfp actually fixed at 0.9.
 """
 function ss119!(m)
     ss116!(m)
+    ModelConstructors.toggle_regime!(m.parameters, 1)
+end
+
+"""
+```
+ss119f!(m::Model1002)
+```
+
+ss119f is ss119 (the same likelihood, bitwise) with ρ_tfp FIXED at 0.9 (= Setting :tfp_me_rho_fixed, the value
+ss119 uses in the system matrices instead of the ρ_tfp slot). The parameter vector and slot layout are ss119's (the
+fixed slot stays in the vector), with 1 fewer free slot (75), and the log prior has no ρ_tfp term. For forecasting
+with the ss119 posterior: set the ρ_tfp slot of an ss119 cloud to 0.9 and recompute the log prior (loglh unchanged).
+"""
+function ss119f!(m)
+    ss119!(m)
+    r = get_setting(m, :tfp_me_rho_fixed)
+    @assert !isnan(r) "ss119f: Setting :tfp_me_rho_fixed must be a number"
+    p = m[:ρ_tfp]
+    @assert isempty(p.regimes) "ss119f: ρ_tfp has regimes"
+    m <= parameter(p.key, Float64(r), p.valuebounds, p.transform_parameterization, p.transform, get(p.prior);
+                   fixed = true, description = p.description * " (ss119f: fixed at $r = Setting :tfp_me_rho_fixed)",
+                   tex_label = p.tex_label)
     ModelConstructors.toggle_regime!(m.parameters, 1)
 end
 
