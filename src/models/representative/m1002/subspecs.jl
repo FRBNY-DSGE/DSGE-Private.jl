@@ -145,6 +145,10 @@ function init_subspec!(m::Model1002)
         return ss115!(m)
     elseif subspec(m) == "ss116"
         return ss116!(m)
+    elseif subspec(m) == "ss122f"
+        return ss122f!(m)
+    elseif subspec(m) == "ss122"
+        return ss122!(m)
     elseif subspec(m) == "ss121f"
         return ss121f!(m)
     elseif subspec(m) == "ss121"
@@ -7464,6 +7468,37 @@ function ss121f!(m)
     m <= parameter(p.key, Float64(r), p.valuebounds, p.transform_parameterization, p.transform, get(p.prior);
                    fixed = true, description = p.description * " (ss121f: fixed at $r = Setting :tfp_me_rho_fixed)",
                    tex_label = p.tex_label)
+    ModelConstructors.toggle_regime!(m.parameters, 1)
+end
+
+"""
+```
+ss122!(m::Model1002)
+```
+
+ss122 is ss121 (same DATA: fixed-age-weight obs_hours, obs_tfp missing in 2020Q2-Q3; unadjusted Fernald TFP; σ_tfp
+estimated) with the TFP measurement error of ss116 instead of ss119/ss121's level error: obs_tfp_t = ... + e_tfp_t,
+e_tfp_t = ρ_tfp e_tfp_{t-1} + σ_tfp ε_t (an AR(1) error in the GROWTH rate), with ρ_tfp a free parameter in the
+likelihood (ss116 prior BetaAlt(0.5, 0.2)). Implementation: init_settings! sets neither Setting :tfp_me_level
+(so no augmented state e_tfp_t1 and no -1 loading) nor Setting :tfp_me_rho_fixed (so TTT_aug[e_tfp_t, e_tfp_t] =
+m[:ρ_tfp]): exactly ss116's code path. Parameters, free slots (76), priors and regimes are ss116's = ss121's.
+"""
+function ss122!(m)
+    ss121!(m)
+    ModelConstructors.toggle_regime!(m.parameters, 1)
+end
+
+"""
+```
+ss122f!(m::Model1002)
+```
+
+ss122f is ss122 unchanged (the same 76 free slots and likelihood). The f-forms ss119f / ss121f fix ρ_tfp because it
+is an exact dummy there (Setting :tfp_me_rho_fixed); in ss122 ρ_tfp enters the likelihood, so ss122 has no dummy to
+fix. ss122f exists so the forecast / bridge naming matches ss121f.
+"""
+function ss122f!(m)
+    ss122!(m)
     ModelConstructors.toggle_regime!(m.parameters, 1)
 end
 
