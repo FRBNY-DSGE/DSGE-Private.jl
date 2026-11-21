@@ -73,7 +73,7 @@ function init_observable_mappings!(m::Model1002)
                                              "Hours Per Capita", "Log Hours Per Capita")
     end
 
-    # ss121 / ss121f: hours per capita with the fixed-age-weight employment rate EPWFIX (hours_fixed_age_weights);
+    # ss121 / ss121f, ss120 / ss120f: hours per capita with the fixed-age-weight employment rate EPWFIX (hours_fixed_age_weights);
     # the entry keeps its position in the (ordered) observables
     if hours_fixed_age_weights(m)
         hrs_fixedw_fwd_transform = function (levels)
@@ -388,7 +388,7 @@ function init_observable_mappings!(m::Model1002)
 
     tfp_rev_transform = quartertoannual
 
-    if subspec(m) in ["ss15", "ss16"]
+    if tfp_util_adjusted(m)   # ss15, ss16, ss120, ss120f: utilization-adjusted TFP
         tfp_fwd_transform =  function (levels)
             # FROM: Fernald's adjusted TFP series
             # TO:   De-meaned adjusted TFP series, adjusted by Fernald's estimated alpha
@@ -413,7 +413,7 @@ function init_observable_mappings!(m::Model1002)
                                            tfp_fwd_transform, tfp_rev_transform,
                                            "Total Factor Productivity Growth (Fernald)",
                                            "Fernald's TFP, adjusted by Fernald's estimated alpha and utilization capacity")
-    elseif subspec(m) ∉ ["ss15", "ss16", "ss21", "ss23"]
+    elseif !tfp_util_adjusted(m) && subspec(m) ∉ ["ss21", "ss23"]
         tfp_fwd_transform =  function (levels)
             # FROM: Fernald's unadjusted TFP series
             # TO:   De-meaned unadjusted TFP series, adjusted by Fernald's estimated alpha
@@ -440,7 +440,7 @@ function init_observable_mappings!(m::Model1002)
                                            "Fernald's TFP, adjusted by Fernald's estimated alpha")
     end
 
-    # obs_tfp missing in the quarters tfp_missing_dates(m) (ss121 / ss121f: 2020Q2-Q3). Applied after the transform:
+    # obs_tfp missing in the quarters tfp_missing_dates(m) (ss121 / ss121f: 2020Q2-Q3; ss120 / ss120f: none unless SS120_TFP_COVID_NAN). Applied after the transform:
     # the demeaning (and every other quarter) is unchanged.
     tfp_na = tfp_missing_dates(m)
     if !isempty(tfp_na) && haskey(observables, :obs_tfp)

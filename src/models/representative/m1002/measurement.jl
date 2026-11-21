@@ -373,7 +373,7 @@ if subspec(m) ∉ ["ss21", "ss23"]
     else
         ZZ[obs[:obs_tfp], endo_new[:e_tfp_t]] = 1.0
     end
-    if !(subspec(m) in ["ss15", "ss16"])
+    if !tfp_util_adjusted(m)   # ss15, ss16, ss120, ss120f: adjusted TFP measures z_t only
         ZZ[obs[:obs_tfp], endo[:u_t]]       = m[:α]/( (1-m[:α])*(1-m[:Iendoα]) + 1*m[:Iendoα] )
         ZZ[obs[:obs_tfp], endo_new[:u_t1]]  = -(m[:α]/( (1-m[:α])*(1-m[:Iendoα]) + 1*m[:Iendoα]) )
     end
@@ -472,14 +472,14 @@ end
 # ss115: one common κ for 8 standard shocks. ss115! maps their σ to parameter regime 1 in every model regime and
 # κ_std_bcshocks to its regime 2 in 2020Q1-Q2 (model regimes 2-3; regime 1, fixed at 1.0, elsewhere), so
 # QQ = (κ σ[1])^2 in 2020Q1-Q2 and σ[1]^2 (bitwise: 1.0 * σ) in every other regime. No Ψ scaling (eqcond).
-if subspec(m) in ("ss115", "ss116", "ss119", "ss119f", "ss121", "ss121f")   # ss116 = ss115 + z_tr
+if subspec(m) in ("ss115", "ss116", "ss119", "ss119f", "ss121", "ss121f", "ss120", "ss120f")   # ss116 = ss115 + z_tr
     for (sh, σk) in ((:g_sh, :σ_g), (:b_sh, :σ_b), (:μ_sh, :σ_μ), (:λ_w_sh, :σ_λ_w), (:σ_ω_sh, :σ_σ_ω),
                      (:π_star_sh, :σ_π_star), (:tfp_sh, :σ_tfp), (:gdp_sh, :σ_gdp))
         QQ[exo[sh], exo[sh]] = (m[:κ_std_bcshocks] * m[σk])^2
     end
 end
 # ss116: the transitory TFP-growth shock; σ_ztr has a single regime, so the same (unscaled) value in every regime
-if subspec(m) in ("ss116", "ss119", "ss119f", "ss121", "ss121f")   # ss119 = ss116 + TFP ME in levels
+if subspec(m) in ("ss116", "ss119", "ss119f", "ss121", "ss121f", "ss120", "ss120f")   # ss119 = ss116 + TFP ME in levels
     QQ[exo[:ztr_sh], exo[:ztr_sh]] = m[:σ_ztr]^2
 end
 

@@ -149,6 +149,10 @@ function init_subspec!(m::Model1002)
         return ss121f!(m)
     elseif subspec(m) == "ss121"
         return ss121!(m)
+    elseif subspec(m) == "ss120f"
+        return ss120f!(m)
+    elseif subspec(m) == "ss120"
+        return ss120!(m)
     elseif subspec(m) == "ss119f"
         return ss119f!(m)
     elseif subspec(m) == "ss119"
@@ -7463,6 +7467,46 @@ function ss121f!(m)
     @assert isempty(p.regimes) "ss121f: ρ_tfp has regimes"
     m <= parameter(p.key, Float64(r), p.valuebounds, p.transform_parameterization, p.transform, get(p.prior);
                    fixed = true, description = p.description * " (ss121f: fixed at $r = Setting :tfp_me_rho_fixed)",
+                   tex_label = p.tex_label)
+    ModelConstructors.toggle_regime!(m.parameters, 1)
+end
+
+"""
+```
+ss120!(m::Model1002)
+```
+
+ss120 (rebuilt 21 Nov 2026 on the new hours measure) is ss121 (fixed-age-weight hours, obs_hours from EPWFIX__hoursfixedw;
+TFP measurement error in log levels, e_tfp AR(1) coefficient fixed at 0.9 through Setting :tfp_me_rho_fixed, ρ_tfp an
+exact dummy slot; σ_tfp estimated) with Fernald's UTILIZATION-ADJUSTED TFP as the TFP observable (tfp_util_adjusted):
+obs_tfp is built from TFPMQ__tfputiladj (adjusted TFP growth dtfp_util, raw/tfputiladj_<vint>.csv) and
+TFPJQ__tfputiladj (alpha), with the same demeaning and 4(1 - alpha) scaling as the unadjusted series, and loads on
+z_t + e_tfp_t - e_tfp_{t-1} only (no utilization terms α/(1-α)(u_t - u_{t-1})). obs_tfp is NOT missing in 2020Q2-Q3
+(unlike ss121) unless SS120_TFP_COVID_NAN (m1002.jl). Parameters, free slots, priors, regimes and states are exactly
+ss121's (= ss116's parameter layout), so an ss121 -> ss120 SMC model bridge has identical layouts.
+(The previous ss120, stopped 21 Nov 2026, was ss119 + adjusted TFP: DSGE branch ss120, commit 60bc77a84.)
+"""
+function ss120!(m)
+    ss121!(m)
+    ModelConstructors.toggle_regime!(m.parameters, 1)
+end
+
+"""
+```
+ss120f!(m::Model1002)
+```
+
+ss120f is ss120 (the same likelihood, bitwise) with ρ_tfp FIXED at Setting :tfp_me_rho_fixed (0.9), as ss121f is to
+ss121: same slot layout, 1 fewer free slot (75), no ρ_tfp term in the log prior.
+"""
+function ss120f!(m)
+    ss120!(m)
+    r = get_setting(m, :tfp_me_rho_fixed)
+    @assert !isnan(r) "ss120f: Setting :tfp_me_rho_fixed must be a number"
+    p = m[:ρ_tfp]
+    @assert isempty(p.regimes) "ss120f: ρ_tfp has regimes"
+    m <= parameter(p.key, Float64(r), p.valuebounds, p.transform_parameterization, p.transform, get(p.prior);
+                   fixed = true, description = p.description * " (ss120f: fixed at $r = Setting :tfp_me_rho_fixed)",
                    tex_label = p.tex_label)
     ModelConstructors.toggle_regime!(m.parameters, 1)
 end
