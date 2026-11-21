@@ -145,6 +145,10 @@ function init_subspec!(m::Model1002)
         return ss115!(m)
     elseif subspec(m) == "ss116"
         return ss116!(m)
+    elseif subspec(m) == "ss121f"
+        return ss121f!(m)
+    elseif subspec(m) == "ss121"
+        return ss121!(m)
     elseif subspec(m) == "ss119f"
         return ss119f!(m)
     elseif subspec(m) == "ss119"
@@ -7420,6 +7424,45 @@ function ss119f!(m)
     @assert isempty(p.regimes) "ss119f: ρ_tfp has regimes"
     m <= parameter(p.key, Float64(r), p.valuebounds, p.transform_parameterization, p.transform, get(p.prior);
                    fixed = true, description = p.description * " (ss119f: fixed at $r = Setting :tfp_me_rho_fixed)",
+                   tex_label = p.tex_label)
+    ModelConstructors.toggle_regime!(m.parameters, 1)
+end
+
+"""
+```
+ss121!(m::Model1002)
+```
+
+ss121 is ss119 (unadjusted Fernald TFP; TFP measurement error in log levels, e_tfp AR(1) coefficient fixed at 0.9
+through Setting :tfp_me_rho_fixed, ρ_tfp an exact dummy slot; σ_tfp estimated as in ss119) with two DATA changes:
+1. obs_hours uses the fixed-age-weight employment rate (hours_fixed_age_weights; work/hoursadj variant "(2) fixedw"):
+   100 log(3 · AWHNONAG · EPWFIX / 100), EPWFIX__hoursfixedw from raw/hoursfixedw_<vint>.csv, instead of
+   CE16OV / HP-filtered CNP16OV.
+2. obs_tfp is missing (NaN) in 2020Q2 and 2020Q3 (tfp_missing_dates), with the ss119 demeaning unchanged.
+Parameters, free slots, priors, regimes, states and system matrices are exactly ss119's (= ss116's parameter
+layout), so an ss119 -> ss121 SMC model bridge has identical layouts; the two models use different data.
+"""
+function ss121!(m)
+    ss119!(m)
+    ModelConstructors.toggle_regime!(m.parameters, 1)
+end
+
+"""
+```
+ss121f!(m::Model1002)
+```
+
+ss121f is ss121 (the same likelihood, bitwise) with ρ_tfp FIXED at Setting :tfp_me_rho_fixed (0.9), as ss119f is to
+ss119: same slot layout, 1 fewer free slot (75), no ρ_tfp term in the log prior.
+"""
+function ss121f!(m)
+    ss121!(m)
+    r = get_setting(m, :tfp_me_rho_fixed)
+    @assert !isnan(r) "ss121f: Setting :tfp_me_rho_fixed must be a number"
+    p = m[:ρ_tfp]
+    @assert isempty(p.regimes) "ss121f: ρ_tfp has regimes"
+    m <= parameter(p.key, Float64(r), p.valuebounds, p.transform_parameterization, p.transform, get(p.prior);
+                   fixed = true, description = p.description * " (ss121f: fixed at $r = Setting :tfp_me_rho_fixed)",
                    tex_label = p.tex_label)
     ModelConstructors.toggle_regime!(m.parameters, 1)
 end
