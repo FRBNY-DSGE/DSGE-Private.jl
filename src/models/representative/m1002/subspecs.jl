@@ -145,6 +145,10 @@ function init_subspec!(m::Model1002)
         return ss115!(m)
     elseif subspec(m) == "ss116"
         return ss116!(m)
+    elseif subspec(m) == "ss123f"
+        return ss123f!(m)
+    elseif subspec(m) == "ss123"
+        return ss123!(m)
     elseif subspec(m) == "ss121f"
         return ss121f!(m)
     elseif subspec(m) == "ss121"
@@ -7463,6 +7467,55 @@ function ss121f!(m)
     @assert isempty(p.regimes) "ss121f: ρ_tfp has regimes"
     m <= parameter(p.key, Float64(r), p.valuebounds, p.transform_parameterization, p.transform, get(p.prior);
                    fixed = true, description = p.description * " (ss121f: fixed at $r = Setting :tfp_me_rho_fixed)",
+                   tex_label = p.tex_label)
+    ModelConstructors.toggle_regime!(m.parameters, 1)
+end
+
+"""
+```
+ss123!(m::Model1002)
+```
+
+ss123 is ss121 (same data, same states and shocks) WITHOUT the transitory TFP-growth shock z_tr: QQ[ztr_sh] = 0 in
+every regime (measurement.jl) and σ_ztr FIXED at 0 (σ_ztr has a single regime, so this is every regime). ρ_ztr is
+already fixed at 0 (ss116), so z_tr_t ≡ 0 and no z_tr parameter is left free. The z_tr state, equation and shock stay
+in the model, so the parameter vector and the 188-slot layout are ss121's, with 1 fewer free slot (75; ss121: 76).
+Bridge form (Setting :ztr_free_dummy = true, a custom setting): σ_ztr keeps ss121's definition (free, prior
+RootInverseGamma(2, 0.10)) but does not enter the likelihood (QQ[ztr_sh] = 0 regardless): an exact dummy, so an
+ss121 -> ss123 SMC model bridge has identical free slots and priors in both models (σ_ztr is θ1, old-model-only).
+"""
+function ss123!(m)
+    ss121!(m)
+    p = m[:σ_ztr]
+    @assert isempty(p.regimes) && !p.fixed "ss123: σ_ztr must be a free single-regime parameter in ss121"
+    @assert m[:ρ_ztr].fixed && m[:ρ_ztr].value == 0.0 "ss123: ρ_ztr must be fixed at 0"
+    m2p = get_setting(m, :model2para_regime)
+    @assert !haskey(m2p, :σ_ztr) && !haskey(m2p, :ρ_ztr)
+    if !(haskey(get_settings(m), :ztr_free_dummy) && get_setting(m, :ztr_free_dummy))
+        m <= parameter(p.key, 0.0, p.valuebounds, p.transform_parameterization, p.transform, get(p.prior);
+                       fixed = true, description = p.description * " (ss123: fixed at 0, z_tr switched off)",
+                       tex_label = p.tex_label)
+    end
+    ModelConstructors.toggle_regime!(m.parameters, 1)
+end
+
+"""
+```
+ss123f!(m::Model1002)
+```
+
+ss123f is ss123 with ρ_tfp FIXED at Setting :tfp_me_rho_fixed (0.9), as ss121f is to ss121 (the same likelihood,
+bitwise): same slot layout, 74 free slots (ss121f: 75). With Setting :ztr_free_dummy = true (the ss121f -> ss123f
+bridge form) σ_ztr stays a free exact dummy: 75 free slots, exactly ss121f's.
+"""
+function ss123f!(m)
+    ss123!(m)
+    r = get_setting(m, :tfp_me_rho_fixed)
+    @assert !isnan(r) "ss123f: Setting :tfp_me_rho_fixed must be a number"
+    p = m[:ρ_tfp]
+    @assert isempty(p.regimes) "ss123f: ρ_tfp has regimes"
+    m <= parameter(p.key, Float64(r), p.valuebounds, p.transform_parameterization, p.transform, get(p.prior);
+                   fixed = true, description = p.description * " (ss123f: fixed at $r = Setting :tfp_me_rho_fixed)",
                    tex_label = p.tex_label)
     ModelConstructors.toggle_regime!(m.parameters, 1)
 end

@@ -472,15 +472,21 @@ end
 # ss115: one common κ for 8 standard shocks. ss115! maps their σ to parameter regime 1 in every model regime and
 # κ_std_bcshocks to its regime 2 in 2020Q1-Q2 (model regimes 2-3; regime 1, fixed at 1.0, elsewhere), so
 # QQ = (κ σ[1])^2 in 2020Q1-Q2 and σ[1]^2 (bitwise: 1.0 * σ) in every other regime. No Ψ scaling (eqcond).
-if subspec(m) in ("ss115", "ss116", "ss119", "ss119f", "ss121", "ss121f")   # ss116 = ss115 + z_tr
+if subspec(m) in ("ss115", "ss116", "ss119", "ss119f", "ss121", "ss121f", "ss123", "ss123f")   # ss116 = ss115 + z_tr
     for (sh, σk) in ((:g_sh, :σ_g), (:b_sh, :σ_b), (:μ_sh, :σ_μ), (:λ_w_sh, :σ_λ_w), (:σ_ω_sh, :σ_σ_ω),
                      (:π_star_sh, :σ_π_star), (:tfp_sh, :σ_tfp), (:gdp_sh, :σ_gdp))
         QQ[exo[sh], exo[sh]] = (m[:κ_std_bcshocks] * m[σk])^2
     end
 end
 # ss116: the transitory TFP-growth shock; σ_ztr has a single regime, so the same (unscaled) value in every regime
-if subspec(m) in ("ss116", "ss119", "ss119f", "ss121", "ss121f")   # ss119 = ss116 + TFP ME in levels
+if subspec(m) in ("ss116", "ss119", "ss119f", "ss121", "ss121f", "ss123", "ss123f")   # ss119 = ss116 + TFP ME in levels
     QQ[exo[:ztr_sh], exo[:ztr_sh]] = m[:σ_ztr]^2
+end
+# ss123 = ss121 without the transitory TFP-growth shock: QQ[ztr_sh] = 0 in every regime, whatever the σ_ztr slot holds
+# (ss123! / ss123f! fix σ_ztr at 0; with Setting :ztr_free_dummy = true, the bridge form, σ_ztr stays a free slot that
+# does not enter the likelihood: an exact dummy). ρ_ztr is fixed at 0 (ss116), so z_tr_t ≡ 0.
+if subspec(m) in ("ss123", "ss123f")
+    QQ[exo[:ztr_sh], exo[:ztr_sh]] = 0.0
 end
 
     if subspec(m) in ["ss86", "ss88", "ss89", "ss90", "ss91", "ss92", "ss94", "ss95", "ss96"]
