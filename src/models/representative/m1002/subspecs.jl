@@ -6972,6 +6972,12 @@ function ss104!(m)
 
     m <= Setting(:cur_model_regime, Dict(map(reverse, collect(get_setting(m, :regime_dates))))[date_forecast_start(m)])
 
+    # The credibility block below ends the regimes at end_tvcred_date, so at a forecast start in or after that quarter
+    # the forecast-start regime would also be every later quarter. The Model1002 constructor therefore appends a copy
+    # of it after the subspec is built (add_regime_after_forecast_start!). Can be switched off with a custom setting.
+    haskey(get_settings(m), :add_regime_after_forecast_start) ||
+        (m <= Setting(:add_regime_after_forecast_start, true, "Append a regime after the forecast-start regime if it is the last one"))
+
     # Hardcoding these because they rarely (and I mean never) change now that we are past the covid era nad have determined the nessesary settings
     sig_condgdp = 2.0
     sig_condcorepce = 1.25

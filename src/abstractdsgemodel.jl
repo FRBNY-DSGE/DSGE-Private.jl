@@ -601,6 +601,68 @@ function setup_regime_switching_inds!(m::AbstractDSGEModel; cond_type::Symbol = 
     return m
 end
 
+"""
+```
+add_regime_after_forecast_start!(m::AbstractDSGEModel; cond_type::Symbol = :full)
+```
+
+Make sure the model has a regime after the forecast-start regime. If the forecast-start regime is the last regime `n`,
+append regime `n + 1` = the quarter after the forecast start, as an exact copy of regime `n`: its `regime_dates` entry,
+every `model2para_regime` entry, its `regime_eqcond_info` entry and its `tvis_information_set` entry. A regime whose
+information set reached `n` (and started before it) now reaches `n + 1`. The system matrices of regimes `1:n` do not
+change and regime `n + 1` has the same system as regime `n`, so forecasts are unchanged. Conventions that differ between
+the conditioning quarter and the rest of the forecast horizon then have a regime to attach to.
+
+Without this, a subspec whose regimes stop at a fixed calendar date (ss104!'s time-varying credibility block ends at
+2026Q4) has no regime after the forecast start once the forecast starts in or after that quarter.
+
+Each `model2para_regime` Dict is copied first, so later per-parameter edits cannot leak through Dicts shared by
+several parameters. Returns `true` if a regime was added.
+"""
+function add_regime_after_forecast_start!(m::AbstractDSGEModel; cond_type::Symbol = :full)
+    (haskey(get_settings(m), :regime_switching) && get_setting(m, :regime_switching)) || return false
+    has_m2p = haskey(get_settings(m), :model2para_regime)
+    if has_m2p
+        m2p = get_setting(m, :model2para_regime)
+        for (k, d) in m2p
+            m2p[k] = copy(d)
+        end
+    end
+    n  = get_setting(m, :n_regimes)
+    rs = get_setting(m, :reg_forecast_start)
+    rd = get_setting(m, :regime_dates)
+    rs < n && return false
+    @assert rs == n && rd[n] == date_forecast_start(m) "the forecast starts in regime $rs (dated $(rd[rs])), " *
+        "not at the start of the last regime $n; cannot append a regime after it"
+
+    rd[n + 1] = iterate_quarters(rd[n], 1)
+    m <= Setting(:regime_dates, rd)
+    if has_m2p
+        for (k, d) in m2p
+            @assert haskey(d, n) && !haskey(d, n + 1) "$k: model2para_regime $(d) has no entry for regime $n"
+            d[n + 1] = d[n]
+        end
+        m <= Setting(:model2para_regime, m2p)
+    end
+    if haskey(get_settings(m), :regime_eqcond_info)
+        ei = get_setting(m, :regime_eqcond_info)
+        if haskey(ei, n)
+            ei[n + 1] = deepcopy(ei[n])
+            m <= Setting(:regime_eqcond_info, ei)
+        end
+    end
+    if haskey(get_settings(m), :tvis_information_set)
+        ti = get_setting(m, :tvis_information_set)
+        @assert length(ti) == n && all(last(ti[r]) <= n for r in 1:n)
+        ti2 = [(last(ti[r]) == n && first(ti[r]) < n) ? (first(ti[r]):(n + 1)) : ti[r] for r in 1:n]
+        push!(ti2, (n + 1):(n + 1))
+        m <= Setting(:tvis_information_set, ti2)
+    end
+    setup_regime_switching_inds!(m; cond_type = cond_type)
+    @assert get_setting(m, :n_regimes) == n + 1
+    return true
+end
+
 # Dummy function for eqcond, relevant when using gensys2
 function eqcond(m::AbstractDSGEModel, Γ0::AbstractMatrix{S}, Γ1::AbstractMatrix{S},
                 C::AbstractVector{S}, Ψ::AbstractMatrix{S}, Π::AbstractMatrix{S}) where {S <: Real}
