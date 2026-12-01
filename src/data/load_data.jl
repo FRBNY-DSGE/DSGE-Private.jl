@@ -611,13 +611,23 @@ observable_start_dates(m::AbstractDSGEModel) =
 
 """
 ```
+intended_missing_dates(m, col)
+```
+
+Quarters in which the model deliberately sets observable `col` to missing (e.g. m1002 ss121: obs_tfp in 2020Q2-Q3,
+see `tfp_missing_dates`). `observable_gaps` does not report them as gaps. Default: none.
+"""
+intended_missing_dates(m::AbstractDSGEModel, col::Symbol) = Date[]
+
+"""
+```
 observable_gaps(m, df; observables = CORE_OBSERVABLES)
 ```
 
 Return an `OrderedDict` mapping each of `observables` (that is in both `m` and `df`) with
 NaN/missing values strictly inside its sample (between its first and last observed
 values) to the dates of those gaps. Leading NaNs (series starting late) and trailing
-NaNs (publication lags) are not gaps. Rows after `date_mainsample_end(m)` (conditional
+NaNs (publication lags) are not gaps, nor are `intended_missing_dates(m, col)`. Rows after `date_mainsample_end(m)` (conditional
 data) are ignored.
 """
 function observable_gaps(m::AbstractDSGEModel, df::DataFrame; observables = CORE_OBSERVABLES)
@@ -628,7 +638,8 @@ function observable_gaps(m::AbstractDSGEModel, df::DataFrame; observables = CORE
         obs_ind = findall(is_obs)
         isempty(obs_ind) && continue
         gap_ind = findall(.!is_obs[obs_ind[1]:obs_ind[end]]) .+ (obs_ind[1] - 1)
-        isempty(gap_ind) || (gaps[col] = Date.(df[gap_ind, :date]))
+        gd = setdiff(Date.(df[gap_ind, :date]), intended_missing_dates(m, col))   # deliberate model choices are not gaps
+        isempty(gd) || (gaps[col] = gd)
     end
     return gaps
 end

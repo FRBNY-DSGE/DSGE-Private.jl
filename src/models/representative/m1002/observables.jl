@@ -73,6 +73,20 @@ function init_observable_mappings!(m::Model1002)
                                              "Hours Per Capita", "Log Hours Per Capita")
     end
 
+    # ss121 / ss121f: hours per capita with the fixed-age-weight employment rate EPWFIX (hours_fixed_age_weights);
+    # the entry keeps its position in the (ordered) observables
+    if hours_fixed_age_weights(m)
+        hrs_fixedw_fwd_transform = function (levels)
+            # FROM: Average weekly hours (AWHNONAG) & the fixed-age-weight employment rate EPWFIX = Σ_a ω_a E_a/P_a
+            # TO:   log (3 * weekly hours per person, at fixed age weights / 100)
+            100*log.(3 .* levels[!,:AWHNONAG] .* levels[!,:EPWFIX] ./ 100)
+        end
+        observables[:obs_hours] = Observable(:obs_hours, [:AWHNONAG__HAVER, :EPWFIX__hoursfixedw],
+                                             hrs_fixedw_fwd_transform, hrs_rev_transform,
+                                             "Hours Per Capita (fixed age weights)",
+                                             "Log Hours Per Capita, employment rate at fixed 1960-2026 age weights")
+    end
+
     ############################################################################
     ## 3. Wages
     ############################################################################
@@ -424,6 +438,21 @@ function init_observable_mappings!(m::Model1002)
                                            tfp_fwd_transform, tfp_rev_transform,
                                            "Total Factor Productivity Growth (Fernald)",
                                            "Fernald's TFP, adjusted by Fernald's estimated alpha")
+    end
+
+    # obs_tfp missing in the quarters tfp_missing_dates(m) (ss121 / ss121f: 2020Q2-Q3). Applied after the transform:
+    # the demeaning (and every other quarter) is unchanged.
+    tfp_na = tfp_missing_dates(m)
+    if !isempty(tfp_na) && haskey(observables, :obs_tfp)
+        tfp_base = observables[:obs_tfp]
+        tfp_base_fwd = tfp_base.fwd_transform
+        tfp_na_fwd_transform = function (levels)
+            x = Vector{Union{Missing, Float64}}(tfp_base_fwd(levels))
+            x[levels[!, :date] .∈ Ref(tfp_na)] .= NaN
+            x
+        end
+        observables[:obs_tfp] = Observable(:obs_tfp, tfp_base.input_series, tfp_na_fwd_transform, tfp_base.rev_transform,
+                                           tfp_base.name, tfp_base.longname * "; missing in " * join(string.(tfp_na), ", "))
     end
 
     ############################################################################
