@@ -1,0 +1,226 @@
+diff --git a/src/DSGE.jl b/src/DSGE.jl
+index bb8c3ee21..1573ed507 100644
+--- a/src/DSGE.jl
++++ b/src/DSGE.jl
+@@ -1,4 +1,3 @@
+-isdefined(Base, :__precompile__) && __precompile__(false)
+ 
+ module DSGE
+     using ModelConstructors, SMC
+@@ -225,7 +224,6 @@ module DSGE
+     include("altpolicy/zero_rate.jl")
+     include("altpolicy/rw.jl")
+     include("altpolicy/rw_zero_rate.jl")
+-    include("solve/gensys_uncertain_altpol.jl")
+ 
+     include("benchmark/util.jl")
+     include("benchmark/benchmark.jl")
+diff --git a/src/abstractdsgemodel.jl b/src/abstractdsgemodel.jl
+index ab1b00108..b2b5baad4 100644
+--- a/src/abstractdsgemodel.jl
++++ b/src/abstractdsgemodel.jl
+@@ -24,7 +24,6 @@ n_anticipated_shocks(m::AbstractDSGEModel) = get_setting(m, :n_mon_anticipated_s
+ n_anticipated_shocks_padding(m::AbstractDSGEModel) = get_setting(m, :n_mon_anticipated_shocks_padding)
+ n_mon_anticipated_shocks(m::AbstractDSGEModel) = get_setting(m, :n_mon_anticipated_shocks)
+ n_mon_anticipated_shocks_padding(m::AbstractDSGEModel) = get_setting(m, :n_mon_anticipated_shocks_padding)
+-n_anticipated_shocks_padding(m::AbstractDSGEModel) = get_setting(m, :n_mon_anticipated_shocks_padding)
+ n_z_anticipated_shocks(m::AbstractDSGEModel) = get_setting(m, :n_z_anticipated_shocks)
+ n_z_anticipated_shocks_padding(m::AbstractDSGEModel) = get_setting(m, :n_z_anticipated_shocks_padding)
+ mon_anticipated_ait_shocks(m::AbstractDSGEModel) = haskey(m.settings, :mon_anticipated_ait_shocks) && get_setting(m, :mon_anticipated_ait_shocks)
+diff --git a/src/abstractvarmodel.jl b/src/abstractvarmodel.jl
+index 410e62909..10b0aca9c 100644
+--- a/src/abstractvarmodel.jl
++++ b/src/abstractvarmodel.jl
+@@ -248,24 +248,6 @@ function savepath(m::AbstractDSGEVARModel,
+     end
+ end
+ 
+-function savepath(dir::String,
+-                  file_name::String = "",
+-                  filestring_base::Vector{String} = Vector{String}(),
+-                  filestring_addl::Vector{String} = Vector{String}())
+-    if !isdir(dir)
+-        mkpath(dir)
+-    end
+-
+-    if !isempty(file_name)
+-        (base, ext) = splitext(file_name)
+-        myfilestring = filestring(filestring_base, filestring_addl)
+-        file_name_detail = base * myfilestring * ext
+-
+-        return joinpath(dir, file_name_detail)
+-    else
+-        return dir
+-    end
+-end
+ 
+ function filestring_base(m::AbstractDSGEVARModel)
+     if !m.testing
+diff --git a/src/estimate/smc.jl b/src/estimate/smc.jl
+index 344a8441a..bb485c2c5 100644
+--- a/src/estimate/smc.jl
++++ b/src/estimate/smc.jl
+@@ -487,10 +487,6 @@ function isempty(c::ParticleCloud)
+     length(c.particles) == 0
+ end
+ 
+-function cloud_isempty(c::ParticleCloud)
+-    length(c.particles) == 0
+-end
+-
+ 
+ 
+ function get_cloud(m::AbstractDSGEModel; filepath::String = rawpath(m, "estimate", "smc_cloud.jld2"))
+diff --git a/src/estimate/smc/particle.jl b/src/estimate/smc/particle.jl
+index 780f16054..cf983fab5 100644
+--- a/src/estimate/smc/particle.jl
++++ b/src/estimate/smc/particle.jl
+@@ -201,10 +201,6 @@ Returns Matrix{Float64}(n_params, n_parts) of parameter values in particle cloud
+ function get_vals(c::ParticleCloud)
+     return reduce(hcat, map(p -> p.value, c.particles))
+ end
+-@inline function get_vals(c::Matrix{Float64}; transpose::Bool = true)
+-    return transpose ? Matrix{Float64}(c[:, 1:ind_para_end(size(c, 2))]') :
+-                                       c[:, 1:ind_para_end(size(c, 2))]
+-end
+ @inline function get_vals(c::Cloud; transpose::Bool = true)
+     return transpose ? Matrix{Float64}(c.particles[:, 1:ind_para_end(size(c.particles,2))]') :
+                                        c.particles[:, 1:ind_para_end(size(c.particles,2))]
+@@ -277,9 +273,6 @@ Returns Vector{Float64}(n_parts) of log-posterior of particles in cloud.
+ function get_logpost(c::ParticleCloud)
+     return map(p -> p.logpost + p.loglh, c.particles)
+ end
+-@inline function get_logpost(c::Matrix{Float64})
+-    return c[:, ind_loglh(size(c,2))] .+ c[:, ind_logprior(size(c,2))]
+-end
+ @inline function get_logpost(c::Cloud)
+     return c.particles[:, ind_loglh(size(c.particles,2))] .+
+         c.particles[:, ind_logprior(size(c.particles,2))]
+diff --git a/src/models/representative/OnionModel/eqcond.jl b/src/models/representative/OnionModel/eqcond.jl
+index 146d6ea36..c1528afcb 100644
+--- a/src/models/representative/OnionModel/eqcond.jl
++++ b/src/models/representative/OnionModel/eqcond.jl
+@@ -1,5 +1,3 @@
+-#Define eye function for MATLAB compatibility
+-@inline eye(n::Integer) = Matrix{Float64}(I,n,n)
+ 
+ function eqcond(m::OnionModel) #m::OnionModel
+ 
+diff --git a/src/models/representative/OnionModel/measurement.jl b/src/models/representative/OnionModel/measurement.jl
+index 980d53ac2..de80eb23b 100644
+--- a/src/models/representative/OnionModel/measurement.jl
++++ b/src/models/representative/OnionModel/measurement.jl
+@@ -1,4 +1,3 @@
+-@inline eye(n::Integer) = Matrix{Float64}(I,n,n)
+ 
+ function measurement(m::OnionModel{T},
+                      TTT::Matrix{T},
+diff --git a/src/solve/klein.jl b/src/solve/klein.jl
+index 125b4c9dd..04d203ef6 100644
+--- a/src/solve/klein.jl
++++ b/src/solve/klein.jl
+@@ -1,4 +1,3 @@
+-@inline eye(x::Integer) = Matrix{Float64}(I,x,x)
+ 
+ function klein(m::AbstractModel)
+ 
+diff --git a/src/statespace/statespace_types.jl b/src/statespace/statespace_types.jl
+index 9b2689098..0f75eb952 100644
+--- a/src/statespace/statespace_types.jl
++++ b/src/statespace/statespace_types.jl
+@@ -317,16 +317,6 @@ function TimeVaryingInformationSetSystem(transitions::Vector{Vector{Transition{T
+     return TimeVaryingInformationSetSystem(transitions, measurements, pseudo_measurements, information_set, select)
+ end
+ 
+-function TimeVaryingInformationSetSystem(transitions::Vector{Vector{Transition{T}}},
+-                                         measurements::Vector{Measurement{T}},
+-                                         pseudo_measurements::Vector{PseudoMeasurement{T}},
+-                                         information_set::Vector{UnitRange{Int}},
+-                                         select::Vector{Int}) where {T <: Real}
+-
+-    # Initialize empty pseudo-measurement equation
+-    return TimeVaryingInformationSetSystem{T}(transitions, measurements, pseudo_measurements, information_set, select)
+-end
+-
+ 
+ function System(system::TimeVaryingInformationSetSystem, select::Int, regime::Int)
+     return System(system.transitions[select][regime],
+diff --git a/src/util.jl b/src/util.jl
+index 966fecc89..0c2cc8eff 100644
+--- a/src/util.jl
++++ b/src/util.jl
+@@ -137,16 +137,6 @@ function detexify(s::Symbol)
+     Symbol(detexify(string(s)))
+ end
+ 
+-dispfns = [:print, :println]
+-for disp in dispfns
+-    @eval begin
+-        function Base.$disp(verbose::Symbol, min::Symbol, xs...)
+-            if VERBOSITY[verbose] >= VERBOSITY[min]
+-                $disp(xs...)
+-            end
+-        end
+-    end
+-end
+ 
+ function info_print(verbose::Symbol, min::Symbol, x::String)
+     if VERBOSITY[verbose] >= VERBOSITY[min]
+@@ -236,57 +226,6 @@ function speye(T::Type, n::Integer)
+ end
+ 
+ 
+-"""
+-    <(a::Complex, b::Complex)
+-
+-Compare real values of complex numbers.
+-"""
+-function <(a::Complex, b::Complex)
+-    return a.re < b.re
+-end
+-
+-"""
+-    <(a::Real, b::Complex)
+-
+-Compare real values of complex numbers.
+-"""
+-function <(a::Real, b::Complex)
+-    return a < b.re
+-end
+-
+-"""
+-    <(a::Complex, b::Real)
+-
+-Compare real values of complex numbers.
+-"""
+-function <(a::Complex, b::Real)
+-    return a.re < b
+-end
+-
+-function min(a::Complex, b::Real)
+-    return min(a.re, b)
+-end
+-
+-function min(a::Complex, b::Complex)
+-    return min(a.re, b.re)
+-end
+-
+-function min(a::Real, b::Complex)
+-    return min(a, b.re)
+-end
+-
+-function max(a::Complex, b::Real)
+-    return max(a.re, b)
+-end
+-
+-function max(a::Complex, b::Complex)
+-    return max(a.re, b.re)
+-end
+-
+-function max(a::Real, b::Complex)
+-    return max(a, b.re)
+-end
+-
+ """
+ ```
+ n_param_regs(params::ParameterVector)

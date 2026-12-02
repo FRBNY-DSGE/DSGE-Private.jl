@@ -1,0 +1,22 @@
+diff --git a/src/ModelConstructors.jl b/src/ModelConstructors.jl
+index f250ace..4492656 100644
+--- a/src/ModelConstructors.jl
++++ b/src/ModelConstructors.jl
+@@ -1,4 +1,3 @@
+-isdefined(Base, :__precompile__) && __precompile__(false)
+ 
+ module ModelConstructors
+ 
+diff --git a/src/parameters.jl b/src/parameters.jl
+index 20314d4..0d8c455 100644
+--- a/src/parameters.jl
++++ b/src/parameters.jl
+@@ -457,7 +457,7 @@ end
+ 
+ function parameter(key::Symbol,
+                    value::Union{T1, V}, #value::Union{S,V},
+-                   valuebounds::Interval{T2} = (value,value),
++                   valuebounds::Interval{T2},  # no default: the 2-arg forwarder would duplicate the one above (method overwrite blocks precompilation)
+                    transform_parameterization::Interval{T3} = (value,value),
+                    transform::U             = Untransformed(),
+                    prior::Union{NullableOrPriorUnivariate, NullableOrPriorMultivariate} = NullablePriorUnivariate();
