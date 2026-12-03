@@ -317,16 +317,6 @@ function TimeVaryingInformationSetSystem(transitions::Vector{Vector{Transition{T
     return TimeVaryingInformationSetSystem(transitions, measurements, pseudo_measurements, information_set, select)
 end
 
-function TimeVaryingInformationSetSystem(transitions::Vector{Vector{Transition{T}}},
-                                         measurements::Vector{Measurement{T}},
-                                         pseudo_measurements::Vector{PseudoMeasurement{T}},
-                                         information_set::Vector{UnitRange{Int}},
-                                         select::Vector{Int}) where {T <: Real}
-
-    # Initialize empty pseudo-measurement equation
-    return TimeVaryingInformationSetSystem{T}(transitions, measurements, pseudo_measurements, information_set, select)
-end
-
 
 function System(system::TimeVaryingInformationSetSystem, select::Int, regime::Int)
     return System(system.transitions[select][regime],

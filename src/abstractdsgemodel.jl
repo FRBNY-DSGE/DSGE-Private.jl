@@ -24,7 +24,6 @@ n_anticipated_shocks(m::AbstractDSGEModel) = get_setting(m, :n_mon_anticipated_s
 n_anticipated_shocks_padding(m::AbstractDSGEModel) = get_setting(m, :n_mon_anticipated_shocks_padding)
 n_mon_anticipated_shocks(m::AbstractDSGEModel) = get_setting(m, :n_mon_anticipated_shocks)
 n_mon_anticipated_shocks_padding(m::AbstractDSGEModel) = get_setting(m, :n_mon_anticipated_shocks_padding)
-n_anticipated_shocks_padding(m::AbstractDSGEModel) = get_setting(m, :n_mon_anticipated_shocks_padding)
 n_z_anticipated_shocks(m::AbstractDSGEModel) = get_setting(m, :n_z_anticipated_shocks)
 n_z_anticipated_shocks_padding(m::AbstractDSGEModel) = get_setting(m, :n_z_anticipated_shocks_padding)
 mon_anticipated_ait_shocks(m::AbstractDSGEModel) = haskey(m.settings, :mon_anticipated_ait_shocks) && get_setting(m, :mon_anticipated_ait_shocks)

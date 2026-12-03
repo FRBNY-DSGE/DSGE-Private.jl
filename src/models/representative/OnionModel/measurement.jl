@@ -1,4 +1,3 @@
-@inline eye(n::Integer) = Matrix{Float64}(I,n,n)
 
 function measurement(m::OnionModel{T},
                      TTT::Matrix{T},

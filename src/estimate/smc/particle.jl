@@ -201,10 +201,6 @@ Returns Matrix{Float64}(n_params, n_parts) of parameter values in particle cloud
 function get_vals(c::ParticleCloud)
     return reduce(hcat, map(p -> p.value, c.particles))
 end
-@inline function get_vals(c::Matrix{Float64}; transpose::Bool = true)
-    return transpose ? Matrix{Float64}(c[:, 1:ind_para_end(size(c, 2))]') :
-                                       c[:, 1:ind_para_end(size(c, 2))]
-end
 @inline function get_vals(c::Cloud; transpose::Bool = true)
     return transpose ? Matrix{Float64}(c.particles[:, 1:ind_para_end(size(c.particles,2))]') :
                                        c.particles[:, 1:ind_para_end(size(c.particles,2))]
@@ -276,9 +272,6 @@ Returns Vector{Float64}(n_parts) of log-posterior of particles in cloud.
 """
 function get_logpost(c::ParticleCloud)
     return map(p -> p.logpost + p.loglh, c.particles)
-end
-@inline function get_logpost(c::Matrix{Float64})
-    return c[:, ind_loglh(size(c,2))] .+ c[:, ind_logprior(size(c,2))]
 end
 @inline function get_logpost(c::Cloud)
     return c.particles[:, ind_loglh(size(c.particles,2))] .+
