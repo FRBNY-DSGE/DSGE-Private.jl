@@ -248,24 +248,6 @@ function savepath(m::AbstractDSGEVARModel,
     end
 end
 
-function savepath(dir::String,
-                  file_name::String = "",
-                  filestring_base::Vector{String} = Vector{String}(),
-                  filestring_addl::Vector{String} = Vector{String}())
-    if !isdir(dir)
-        mkpath(dir)
-    end
-
-    if !isempty(file_name)
-        (base, ext) = splitext(file_name)
-        myfilestring = filestring(filestring_base, filestring_addl)
-        file_name_detail = base * myfilestring * ext
-
-        return joinpath(dir, file_name_detail)
-    else
-        return dir
-    end
-end
 
 function filestring_base(m::AbstractDSGEVARModel)
     if !m.testing

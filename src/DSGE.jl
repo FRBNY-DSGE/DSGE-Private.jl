@@ -1,4 +1,3 @@
-isdefined(Base, :__precompile__) && __precompile__(false)
 
 module DSGE
     using ModelConstructors, SMC
@@ -225,7 +224,6 @@ module DSGE
     include("altpolicy/zero_rate.jl")
     include("altpolicy/rw.jl")
     include("altpolicy/rw_zero_rate.jl")
-    include("solve/gensys_uncertain_altpol.jl")
 
     include("benchmark/util.jl")
     include("benchmark/benchmark.jl")
