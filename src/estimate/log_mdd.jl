@@ -129,7 +129,11 @@ proposals from it (`SMC.bridge_draws`). Returns a `LogMDDDraws`.
 - `cloud`: an `SMC.Cloud` (or its particle matrix) from `smc2`, final (`φ = 1`) or an
   intermediate stage at tempering exponent `φ` (then the kernel is φ ⋅ loglh + logprior and the
   estimate is log Z(φ); comparable with SMC's running sum of log incremental weights up to that
-  stage, `SMC.smc_log_mdd(w, W)` of the stage file, once `lognorm` is added). The second method
+  stage, `SMC.smc_log_mdd(w, W)` of the stage file, once `lognorm` is added). `φ` must be the
+  exponent the cloud was drawn at, and the run must temper the likelihood from the prior (a
+  time-tempered / bridge run, whose stage kernel also has (1 - φ) ⋅ old_loglh, is not
+  supported): with a mismatched cloud the estimate is wrong while its SE stays small (watch
+  `is_log_mdd` vs `log_mdd`). The second method
   takes the full parameter vectors θ (one per row), the stored loglh and logprior and the
   weights directly.
 - `weights`: the posterior weights; `nothing` uses the cloud's. Pass equal weights for a cloud
@@ -142,7 +146,9 @@ proposals from it (`SMC.bridge_draws`). Returns a `LogMDDDraws`.
 Then evaluate the kernel at `SMC.proposal_parameters(md.bridge)` with `log_mdd_evaluate` (in
 one call, or in chunks, e.g. as an SGE array) and call `log_mdd_combine`. For SGE, rebuild the
 same draws in each task with the same `rng` seed (step 1 is deterministic and cheap) and
-evaluate only that task's rows:
+evaluate only that task's rows. The rebuilt draws are bitwise identical only on the same
+CPU/BLAS; on a mixed cluster save `md.bridge.y_prop`, `md.bridge.fit` and `md.bridge.est` once
+and rebuild with `y_prop = …, split = (fit, est)`:
 
 ```julia
 # every task (k = 1, …, K), and the combine job:
@@ -153,7 +159,7 @@ rows = log_mdd_chunk_rows(length(md), k, K)
 ev = log_mdd_evaluate(m, data, md; rows = rows)
 jldsave("chunk_\$k.jld2"; rows = rows, loglh = ev.loglh, logprior = ev.logprior)
 # combine job, after all tasks (no likelihood evaluations):
-loglh = fill(-Inf, length(md)); logprior = fill(-Inf, length(md))
+loglh = fill(NaN, length(md)); logprior = fill(NaN, length(md))   # NaN: log_mdd_combine refuses unevaluated rows
 for k in 1:K
     c = load("chunk_\$k.jld2"); loglh[c["rows"]] = c["loglh"]; logprior[c["rows"]] = c["logprior"]
 end
@@ -248,6 +254,9 @@ function log_mdd_combine(md::LogMDDDraws, loglh::AbstractVector, logprior::Abstr
                          maxiter::Integer = 10_000)
     length(loglh) == length(logprior) == length(md) ||
         throw(DimensionMismatch("$(length(loglh)) loglh and $(length(logprior)) logprior for $(length(md)) draws"))
+    # log_mdd_evaluate never returns NaN: a NaN here is a draw no chunk evaluated
+    (any(isnan, loglh) || any(isnan, logprior)) &&
+        throw(ArgumentError("loglh/logprior contain NaN: some proposal draws were not evaluated (missing SGE chunk?)"))
     lk = _kernel(md.φ, loglh, logprior)
     res = SMC.bridge_combine(md.bridge, lk; lognorm = lognorm, se_method = se_method,
                              n_batches = n_batches, batch_rng = batch_rng, tol = tol, maxiter = maxiter)
@@ -421,7 +430,7 @@ function _log_mdd_mhm(m::AbstractDSGEModel, θ::AbstractMatrix, lk::AbstractVect
         L = cholesky(Symmetric(SMC.floored_cov(Σ))).L
         crit = [quantile(Chisq(d), q) for q in res.p]
         cmax = maximum(crit)
-        Z = zeros(d, 0); Q = Float64[]; Θ = zeros(0, d)
+        Q = Float64[]; Θ = zeros(0, d)
         tries = 0
         while size(Θ, 1) < n_support_lik && tries < 1_000
             tries += 1

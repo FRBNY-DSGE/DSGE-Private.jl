@@ -186,10 +186,16 @@ end
 # slots; equal weights): the kernel is recomputed as SMC computes it, then as _cloud_log_mdd
 function _draws_log_mdd(m::AbstractDSGEModel, data, θ::Matrix{Float64}, calculation_method::Symbol;
                         parallel::Bool = false, kwargs...)
-    ev = log_mdd_evaluate(m, data, θ; mapfun = parallel ? pmap : map, regime_switching = false)
+    # MH saves the regime slots when it runs with regime switching (n_parameters_regime_switching)
+    rs = _default_regime_switching(m) && size(θ, 2) != length(m.parameters)
+    ev = log_mdd_evaluate(m, data, θ; mapfun = parallel ? pmap : map, regime_switching = rs)
     P = hcat(θ, ev.loglh, ev.logprior, zeros(size(θ, 1), 2), ones(size(θ, 1)))
-    return _cloud_log_mdd(m, data, P, calculation_method; regime_switching = false, kwargs...)
+    return _cloud_log_mdd(m, data, P, calculation_method; regime_switching = rs, kwargs...)
 end
+_cloud_log_mdd(m::AbstractVARModel, args...; kwargs...) =
+    throw(ArgumentError("calculation_method = :harmonic_mean / :bridge is implemented for DSGE models only " *
+                        "(use SMC.modified_harmonic_mean / SMC.bridge_sampling on the VAR cloud)"))
+_draws_log_mdd(m::AbstractVARModel, args...; kwargs...) = _cloud_log_mdd(m)
 
 function tt2string(time_temper::Symbol)
     if time_temper == :new

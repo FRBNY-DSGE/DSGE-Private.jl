@@ -174,9 +174,11 @@ end
     @test agree(ms.by_p[5], rs.log_mdd, ms.se_by_p[5] + rs.nse; slack = 0.1)
     # log Z(φ) is far from log p(Y): the kernel uses φ
     @test rs.log_mdd - BR.log_mdd > 10
-    # φ = 0: the cloud is irrelevant, log Z(0) = log ∫ prior over the effective support = 0
+    # φ = 0 needs a φ = 0 cloud (prior draws): with the φ ≈ 0.3 cloud the posterior side is not drawn
+    # from the φ = 0 kernel and the bridge is far from log Z(0) = 0 (about -22, with an SE of 0.04);
+    # the bridge and the IS estimate from the same draws then disagree by several log points
     r0 = estimate_log_mdd(m, data, scl; φ = 0.0, lognorm = LN.lognorm, M = 1_000, rng = Xoshiro(2))
-    @test isfinite(r0.log_mdd)
+    @test abs(r0.log_mdd - r0.is_log_mdd) > 1      # the mismatch diagnostic fires
 end
 
 # ------------------------------------------------------------------ subset correction
@@ -295,6 +297,7 @@ end
     md = log_mdd_draws(m, cloud; M = 10)
     @test_throws DimensionMismatch log_mdd_combine(md, zeros(9), zeros(9))
     @test_throws DimensionMismatch log_mdd_combine(md, zeros(10), zeros(9))
+    @test_throws ArgumentError log_mdd_combine(md, fill(NaN, 10), zeros(10))   # unevaluated rows (missing chunk)
     @test_throws ArgumentError log_mdd_chunk_rows(10, 0, 3)
     @test_throws ArgumentError log_mdd_chunk_rows(10, 4, 3)
     @test log_mdd_chunk_rows(10, 3, 3) == 7:10 && isempty(log_mdd_chunk_rows(2, 1, 3))
