@@ -1,5 +1,3 @@
-#Define eye function for MATLAB compatibility
-@inline eye(n::Integer) = Matrix{Float64}(I,n,n)
 
 function eqcond(m::OnionModel) #m::OnionModel
 

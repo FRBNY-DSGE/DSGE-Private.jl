@@ -479,6 +479,11 @@ function Model1002(subspec::String = "ss10";
 
     init_model_indices!(m)
     init_subspec!(m)
+    # Subspecs whose regimes end at a fixed calendar date (ss104! and its descendants) opt in, so there is always a
+    # regime after the forecast start (an exact copy of the forecast-start regime; forecasts unchanged).
+    if haskey(get_settings(m), :add_regime_after_forecast_start) && get_setting(m, :add_regime_after_forecast_start)
+        add_regime_after_forecast_start!(m)
+    end
     steadystate!(m)
 
     return m

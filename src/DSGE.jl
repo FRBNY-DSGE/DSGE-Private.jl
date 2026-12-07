@@ -1,4 +1,3 @@
-isdefined(Base, :__precompile__) && __precompile__(false)
 
 module DSGE
     using ModelConstructors, SMC
@@ -30,7 +29,7 @@ module DSGE
                               n_equilibrium_conditions, n_parameters, n_parameters_steady_state,
                               n_parameters_free, SteadyStateParameterGrid, get_setting, prior,
                               savepath, filestring_base, data_vintage
-    import SMC: get_vals, get_logpost
+    import SMC: get_vals, get_logpost, effective_prior_lognorm
     import Calculus, Missings, Nullables
     import StateSpaceRoutines: KalmanFilter
     import SparseArrays: sparse, spdiagm, spzeros
@@ -71,7 +70,7 @@ module DSGE
         load_parameters_from_file, specify_mode!, specify_hessian!,
         logpath, workpath, rawpath, tablespath, figurespath, inpath,
         transform_to_model_space!, transform_to_real_line!,
-        ShockGroup, alternative_policy, setup_regime_switching_inds!,
+        ShockGroup, alternative_policy, setup_regime_switching_inds!, add_regime_after_forecast_start!,
 
         # abstractvarmodel.jl
         AbstractVARModel, AbstractDSGEVARModel, AbstractDSGEVECMModel,
@@ -106,6 +105,9 @@ module DSGE
         metropolis_hastings, compute_parameter_covariance, prior, get_estimation_output_files,
         find_density_bands, mutation, resample, smc,
         mvnormal_mixture_draw, nearest_spd, marginal_data_density,
+        estimate_log_mdd, log_mdd_draws, log_mdd_evaluate, log_mdd_combine, log_mdd_chunk_rows,
+        log_mdd_kernel, log_mdd_is_bound, log_mdd_mhm, log_mdd_subset_correction, LogMDDDraws,
+        effective_prior_lognorm,
         initial_draw!, ParticleCloud, Particle, estimate_bma,
         plot_smc_stage_health, smc_mode_check, smc_group_estimates, smc_nse_validation,
         smc_compare_runs, smc_sbc, smc_sbc_uniformity,
@@ -225,7 +227,6 @@ module DSGE
     include("altpolicy/zero_rate.jl")
     include("altpolicy/rw.jl")
     include("altpolicy/rw_zero_rate.jl")
-    include("solve/gensys_uncertain_altpol.jl")
 
     include("benchmark/util.jl")
     include("benchmark/benchmark.jl")
@@ -272,6 +273,7 @@ module DSGE
     include("estimate/cmaes.jl")
     include("estimate/xnes.jl")
     include("estimate/nelder_mead.jl")
+    include("estimate/log_mdd.jl")
     include("estimate/marginal_data_density.jl")
     include("estimate/estimate.jl")
     include("estimate/estimate_bma.jl")

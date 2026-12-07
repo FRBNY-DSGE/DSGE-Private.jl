@@ -24,16 +24,20 @@ jobs:
           arch: ${{ matrix.arch }}
       # SMC's mutation code calls ModelConstructors.n_param_regs, which is absent
       # from the v0.2.5 tag. Pin a reviewed upstream commit that includes it and
-      # the Julia 1.12 compatibility fixes.
+      # the Julia 1.12 compatibility fixes (b477bd7 adds 49e96f8: logpdf with a partial regime-prior
+      # dict, which prior() needs to agree with log_mdd parameter_slots; old pin aa8b184).
       - name: "Use Julia 1.12-compatible ModelConstructors"
-        run: julia --project=. --color=yes -e 'using Pkg; Pkg.add(PackageSpec(url = "https://github.com/FRBNY-DSGE/ModelConstructors.jl", rev = "aa8b184fc16cc65f6523d31122fc2957a2368a5e"))'
+        run: julia --project=. --color=yes -e 'using Pkg; Pkg.add(PackageSpec(url = "https://github.com/FRBNY-DSGE/ModelConstructors.jl", rev = "b477bd776de70c9d785b8f2230bccb7cf41abded"))'
       # DSGE's tests use SMC APIs newer than the latest registered SMC release.
       # Old: rev = "152cdc8003da57fd4a631cc9be88df6c9d4972ee" (fix/mixture-draw-rng). DSGE now passes
       # param_blocks and blockwise_c to SMC.smc, which that commit does not accept.
       # SMC main includes initial_c_blocks, vintage-bridge fixes B1-B3, the mutation
       # assert removal, and the test-list and test-dependency fixes.
+      # Old: rev = "95f0350065a54d69af8e2f49897a00ca78ffabe9". src/estimate/log_mdd.jl needs the MDD
+      # estimators of SMC 9d34f16 (bridge_draws, bridge_combine, is_bound_draws, effective_prior_lognorm,
+      # parameter_slots, the new modified_harmonic_mean); 8c5142a is SMC main with them.
       - name: "Use reviewed SMC main commit"
-        run: julia --project=. --color=yes -e 'using Pkg; Pkg.add(PackageSpec(url = "https://github.com/FRBNY-DSGE/SMC.jl", rev = "95f0350065a54d69af8e2f49897a00ca78ffabe9"))'
+        run: julia --project=. --color=yes -e 'using Pkg; Pkg.add(PackageSpec(url = "https://github.com/FRBNY-DSGE/SMC.jl", rev = "8c5142ae00540ad967d27ad48e269fd494fdf291"))'
       - uses: julia-actions/julia-buildpkg@v1
       - name: "Run the complete package test suite"
         env:

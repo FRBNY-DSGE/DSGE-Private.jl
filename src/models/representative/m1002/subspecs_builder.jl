@@ -135,6 +135,16 @@ function setup_flexait_tempzlb!(m::AbstractDSGEModel, cond_type::Symbol, start_z
                     get_setting(m, :regime_eqcond_info)[k].weights = [credvec[i], 1. - credvec[i]]
                 end
             end
+
+            # Regimes after the credibility path exist when the forecast starts after tvcred_dates[2] (the regimes are
+            # created up to the forecast start). They keep the path's last policy entry, i.e. credibility end_tvcred_level.
+            # Without an entry they would switch to the historical rule.
+            rei = get_setting(m, :regime_eqcond_info)
+            last_tvcred_reg = maximum(k for k in keys(rei) if reg_dates[k] <= tvcred_dates[2])
+            for k in (last_tvcred_reg + 1):get_setting(m, :n_regimes)
+                haskey(rei, k) || (rei[k] = deepcopy(rei[last_tvcred_reg]))
+            end
+            m <= Setting(:regime_eqcond_info, rei)
         end
 
         if tworule_zlb

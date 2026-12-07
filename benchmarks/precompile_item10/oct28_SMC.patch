@@ -1,0 +1,9 @@
+diff --git a/src/SMC.jl b/src/SMC.jl
+index 2b56eef..9c5dc9b 100644
+--- a/src/SMC.jl
++++ b/src/SMC.jl
+@@ -1,4 +1,3 @@
+-isdefined(Base, :__precompile__) && __precompile__(false)
+ 
+ module SMC
+     using Dates, Distributed, Distributions

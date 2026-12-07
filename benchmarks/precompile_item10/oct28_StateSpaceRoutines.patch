@@ -1,0 +1,9 @@
+diff --git a/src/StateSpaceRoutines.jl b/src/StateSpaceRoutines.jl
+index 4babe34..33ffda4 100644
+--- a/src/StateSpaceRoutines.jl
++++ b/src/StateSpaceRoutines.jl
+@@ -1,4 +1,3 @@
+-isdefined(Base, :__precompile__) && __precompile__(false)
+ 
+ module StateSpaceRoutines
+ 

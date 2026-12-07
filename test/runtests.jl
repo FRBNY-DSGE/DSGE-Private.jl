@@ -97,6 +97,7 @@ my_tests = [
             "estimate/likelihood_insample_regimes",
             "estimate/likelihood_truncated_regimes",
             "estimate/likelihood_memo",
+            "estimate/log_mdd",
             "estimate/marginal_data_density",
             "estimate/metropolis_hastings",
             "estimate/nearest_spd",
@@ -166,6 +167,7 @@ my_tests = [
             "models/representative/m1002/ss104",
             "models/representative/m1002/ss114",
             "models/representative/m1002/ss123",
+            "models/representative/m1002/regime_after_forecast_start",
             "models/representative/gdp_gdi_meas_err",
             "models/representative/m1010/m1010",
             "models/representative/m805/m805",
@@ -220,6 +222,7 @@ const nonstandalone_test_files = Set([
     "estimate/optimize_dssw_pso.jl",          # requests unsupported :pso_meta and has no assertions
     "estimate/hessizero_large.jl",            # diagnostic/stress script has no assertions
     "estimate/hessizero_rosenbrock.jl",        # assertions are commented out; diagnostic script only
+    "estimate/log_mdd_make_reference.jl",     # generator (about 40 min) of reference/log_mdd_clouds.jld2 for estimate/log_mdd.jl
     "estimate/smc/online.jl",                 # expects generated 10,000-particle clouds absent from a clean checkout
     "estimate/smc/Brookings_test/regime_switching_brookings.jl", # expects Brookings-specific saved estimation output
     "estimate/smc/Brookings_test/util_brookings.jl", # helper included by the Brookings test
