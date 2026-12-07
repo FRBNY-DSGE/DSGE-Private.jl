@@ -7,7 +7,9 @@ using DSGE, Test, BenchmarkTools, Random, JLD2, FileIO
 #
 # Integration here: marginal_data_density(m, data; :incremental_weights) drives the
 #   default SMC path off a synthetic cloud .jld2 on disk (this is what online.jl
-#   exercises). Not covered: the :harmonic_mean / :mh paths and
+#   exercises). The :harmonic_mean and :bridge paths (now SMC.modified_harmonic_mean on the real
+#   line and bridge sampling, see src/estimate/log_mdd.jl) are tested in estimate/log_mdd.jl on
+#   An–Schorfheide SMC runs. Not covered here: the :mh paths and
 #   marginal_data_density_frontier (need real clouds or posterior! evaluations).
 
 #-----------------------------------------------------------------
