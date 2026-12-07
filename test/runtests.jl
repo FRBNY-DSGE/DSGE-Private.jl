@@ -166,6 +166,7 @@ my_tests = [
             "models/representative/m1002/estimation_cache",
             "models/representative/m1002/ss104",
             "models/representative/m1002/ss114",
+            "models/representative/m1002/ss123",
             "models/representative/m1002/regime_after_forecast_start",
             "models/representative/gdp_gdi_meas_err",
             "models/representative/m1010/m1010",
