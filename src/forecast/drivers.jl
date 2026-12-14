@@ -174,6 +174,22 @@ end
 
 """
 ```
+load_draws_rng(cloud_file, offset = 0)
+```
+RNG for resampling SMC draws by their weights in `load_draws`. A cloud saved with its
+`smc_seed` (SMC.jl seeded runs) gets the stream `SMC.stream_seed(smc_seed, :load_draws, 0,
+offset)`, so every read of the same cloud (or of the same block, `offset` = its first index)
+returns the same draws, serially or with workers. Clouds saved without a seed fall back to the
+global RNG, as before. (SMC-CHECK-7: the unseeded resampling made each read differ slightly.)
+"""
+function load_draws_rng(cloud_file::AbstractString, offset::Integer = 0)
+    has_seed = isfile(cloud_file) && "smc_seed" in JLD2.jldopen(keys, cloud_file, "r")
+    has_seed || return Random.default_rng()
+    return Random.Xoshiro(SMC.stream_seed(UInt64(load(cloud_file, "smc_seed")), :load_draws, 0, offset))
+end
+
+"""
+```
 load_draws(m, input_type; subset_inds = 1:0, verbose = :low)
 
 load_draws(m, input_type, block_inds; verbose = :low)
@@ -265,7 +281,8 @@ function load_draws(m::AbstractDSGEModel, input_type::Symbol;
             # no weight history, only the pooled cloud's weights)
             weights = "W" in JLD2.jldopen(keys, input_file_name, "r") ?
                 load(input_file_name, "W")[:, end] : SMC.get_weights(SMC.Cloud(cloud))
-            inds = SMC.resample(weights)
+            inds = SMC.resample(weights; rng = load_draws_rng(input_file_name))
+            # Old: inds = SMC.resample(weights)   (unseeded global RNG: every read differed)
 
             params = if isa(cloud, ParticleCloud)
                 # get_vals gets the particle values into n_parameters x n_particles,
@@ -357,9 +374,15 @@ function load_draws(m::AbstractDSGEModel, input_type::Symbol, block_inds::Abstra
             # Re-sample draws according to weights if the sampling_method was SMC
             if get_setting(m, :sampling_method) == :SMC
                 # Re-sample SMC draws according to their weights
+                cloud_file = replace(replace(input_file_name, "smcsave" => "smc_cloud"), "h5" => "jld2")
+                @load cloud_file W
+                weights = W[:, end][block_inds]
+                inds = SMC.resample(weights; rng = load_draws_rng(cloud_file, first(block_inds)))
+                #= Old: unseeded global RNG, so every read of the same block differed
                 @load replace(replace(input_file_name, "smcsave" => "smc_cloud"), "h5" => "jld2") W
                 weights = W[:, end][block_inds]
                 inds = SMC.resample(weights)
+                =#
 
                 params = params_unweighted[inds]
             end

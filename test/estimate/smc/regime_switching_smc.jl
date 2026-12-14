@@ -104,6 +104,8 @@ regswitch_lik = DSGE.likelihood(m, data)
     @test saved_smc["smc_seed_version"] == SMC.SMC_SEED_VERSION
 
     posterior_means = vec(mean(load_draws(m, :full), dims = 1))
+    # Resampling in load_draws is seeded from the cloud's smc_seed: repeated reads agree
+    @test load_draws(m, :full) == load_draws(m, :full)
 
     @test length(posterior_means) == length(m.parameters) * 2
     # τ is less precisely recovered by this fixed simulated sample; apply the
