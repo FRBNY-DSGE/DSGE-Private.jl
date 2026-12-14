@@ -84,9 +84,9 @@ log_mdd_kernel(m, data, v; regime_switching = <m's setting>, add_zlb_duration = 
 as SMC computes them in `smc2`: `update!` the parameters and the model, the likelihood with
 `sampler = false, catch_errors = true`, then the stored (unnormalized) log prior. Both are -Inf
 when the likelihood is not finite or the parameters cannot be set (out of bounds, solution
-failure). Leaves `m.parameters` at `v`, toggled to regime 1. With `use_chand_recursion = true` and
-missing values (NaN) in `data` the likelihood is NaN, hence -Inf here: use the standard Kalman filter
-(`use_chand_recursion = false`) for such data, as the estimation must.
+failure). Leaves `m.parameters` at `v`, toggled to regime 1. With `use_chand_recursion = true`,
+`likelihood` still uses the standard Kalman filter if `data` has missing values (NaN) or the system
+is regime-switching.
 """
 function log_mdd_kernel(m::AbstractDSGEModel, data::AbstractMatrix, v::AbstractVector;
                         regime_switching::Bool = _default_regime_switching(m),
@@ -556,8 +556,8 @@ small, since the importance weights are exp(-Δ): check the IS `ess`.
   size; `nothing` uses every particle with positive weight. One likelihood evaluation each
   (two with `recompute_full`), through `mapfun`.
 - `use_chand_recursion_subset`: the filter for L_sub. By default the Chandrasekhar recursions
-  are used only if the model uses them and the subset data have no missing values: with
-  missing values they return a NaN likelihood, so L_sub then uses the standard Kalman filter
+  are used only if the model uses them and the subset data have no missing values; with
+  missing values L_sub uses the standard Kalman filter
   (it differs from the Chandrasekhar likelihood only by rounding, about 1e-11 relative).
   `kwargs` go to `log_mdd_kernel` (`add_zlb_duration`).
 - The second method takes Δ and the weights directly (e.g. from SGE chunks).

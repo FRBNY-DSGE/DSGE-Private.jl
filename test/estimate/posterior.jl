@@ -112,6 +112,46 @@ end
     @test length(shorter_first[].transitions) == 2
 end
 
+@testset "Chandrasekhar likelihood with missing data or regime switching" begin
+    data = Matrix{Float64}(load(joinpath(@__DIR__, "../reference/posterior.jld2"), "data")')
+    m = AnSchorfheide(testing = true)
+
+    # Complete data, one regime: the recursions run and agree with the Kalman filter
+    sys = compute_system(m)
+    chand = likelihood(m, data; use_chand_recursion = true)
+    @test chand ≈ likelihood(m, data)
+    @test chand == chand_recursion(data, sys[:TTT], sys[:RRR], sys[:CCC], sys[:QQ], sys[:ZZ], sys[:DD],
+                                   sys[:EE]; allout = true, Nt0 = n_presample_periods(m), tol = 0.0)[1]
+
+    # Missing data (used to return NaN): one cell, a whole period, and a series that starts late
+    for (rows, cols) in ((1:1, 10:10), (:, 20:20), (2:2, 1:8))
+        data_nan = copy(data)
+        data_nan[rows, cols] .= NaN
+        expected = likelihood(m, data_nan)
+        @test isfinite(expected) && expected != likelihood(m, data)
+        @test likelihood(m, data_nan; use_chand_recursion = true) == expected
+    end
+
+    # Regime switching (used to throw a KeyError), with different parameters across regimes
+    m <= Setting(:regime_switching, true)
+    m <= Setting(:n_regimes, 2)
+    first_date = date_presample_start(m)
+    m <= Setting(:date_zlb_start, first_date)
+    m <= Setting(:regime_dates, Dict(1 => first_date, 2 => DSGE.iterate_quarters(first_date, 20)))
+    setup_regime_switching_inds!(m)
+    for p in m.parameters, reg in 1:2
+        ModelConstructors.set_regime_val!(p, reg, p.value)
+    end
+    # A coefficient of eqcond: this model's measurement equation does not toggle parameter regimes
+    ModelConstructors.set_regime_val!(m[:ψ_1], 2, 1.5 * m[:ψ_1].value)
+    @test compute_system(m) isa RegimeSwitchingSystem
+    expected = likelihood(m, data)
+    @test isfinite(expected) && !(expected ≈ chand)
+    @test likelihood(m, data; use_chand_recursion = true) == expected
+    data_nan = copy(data); data_nan[1, 10] = NaN
+    @test likelihood(m, data_nan; use_chand_recursion = true) == likelihood(m, data_nan)
+end
+
 @testset "Likelihood skips the pseudo-measurement equations" begin
     data = Matrix{Float64}(load(joinpath(@__DIR__, "../reference/posterior.jld2"), "data")')
     for regime_switching in (false, true)

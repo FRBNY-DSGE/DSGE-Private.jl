@@ -116,6 +116,10 @@ filter over the main sample all at once.
 - `sampler`: Whether metropolis_hastings or smc is the caller. If `sampler=true`, the
     transition matrices for the zero-lower-bound period are returned in a dictionary.
 - `catch_errors`: If `sampler = true`, `GensysErrors` should always be caught.
+- `use_chand_recursion`: Use the Chandrasekhar recursions instead of the standard Kalman
+    filter. They require a time-invariant system and complete data, so the standard filter is
+    used instead (same likelihood up to rounding) if the system is regime-switching or `data`
+    has missing values (NaN).
 - `system_cache`: Optional reference for two likelihoods at the same model parameters.
     The first call stores the state-space system (built without pseudo-measurement
     equations, so it is only for likelihoods). A longer sample rebuilds it if
@@ -229,14 +233,16 @@ function likelihood(m::AbstractDSGEModel, data::AbstractMatrix;
                                                    tuning = get_setting(m, :tuning))) + ψ_p * penalty
             elseif haskey(m.settings, :n_coint) && get_setting(m, :n_coint) > 0
                 return dsge_coint_likelihood(m, data)
+            #= Old: the recursions ran on any system and data. A regime-switching system threw
+               `KeyError: key :TTT not found`, and a NaN in data made the likelihood NaN.
             elseif use_chand_recursion==false
-
+            =#
+            elseif !use_chand_recursion || system isa RegimeSwitchingSystem || any(isnan, data)
+                # The Chandrasekhar recursions need a time-invariant system and complete data
                 return ψ_l * sum(filter_likelihood(m, data, system; add_zlb_duration = add_zlb_duration,
                                                    include_presample = false, tol = tol)) +
                                                        ψ_p * penalty
             else
-                # TODO: extend chand_recursion for a regime-switching system
-
                 return ψ_l * chand_recursion(data, system[:TTT], system[:RRR], system[:CCC],
                                              system[:QQ], system[:ZZ], system[:DD], system[:EE];
                                              allout = true, Nt0 = n_presample_periods(m),
