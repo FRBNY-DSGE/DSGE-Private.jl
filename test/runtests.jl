@@ -45,6 +45,7 @@ my_tests = [
             "altpolicy/alt_inflation",
             "altpolicy/altpolicy",
             "altpolicy/default_policy",
+            "altpolicy/ramsey",
             "altpolicy/flexible_ait",
             "altpolicy/ngdp_target",
             "altpolicy/rw",

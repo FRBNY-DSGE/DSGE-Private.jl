@@ -140,6 +140,7 @@ module DSGE
 
         # altpolicy/
         AltPolicy, EqcondEntry, MultiPeriodAltPolicy, setup_permanent_altpol!, default_policy,
+        ramsey_system, ramsey_forecast, ramsey_loss_matrix, ramsey_stack, ramsey_discount_factor, RAMSEY_LOSS_PRESETS,
         taylor93, taylor99, taylor_rule, alt_inflation, ait, ngdp, zlb_rule, zero_rate, flexible_ait, smooth_ait_gdp_alt,
 
         # scenarios/
@@ -227,6 +228,7 @@ module DSGE
     include("altpolicy/zero_rate.jl")
     include("altpolicy/rw.jl")
     include("altpolicy/rw_zero_rate.jl")
+    include("altpolicy/ramsey.jl")
 
     include("benchmark/util.jl")
     include("benchmark/benchmark.jl")
