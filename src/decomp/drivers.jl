@@ -847,8 +847,10 @@ function decompose_forecast(m_new::M, m_old::M, df_new::DataFrame, df_old::DataF
            #trend_new = out1[trendvar][1:size(out8[trendvar])[1], 1:size(out8[trendvar])[2]]
             trend_old = out8[trendvar]
 
+            #= debug output
             println(size(trend_new))
             println(size(trend_old))
+            =#
 
             trend_comp = trend_new - trend_old
         else
