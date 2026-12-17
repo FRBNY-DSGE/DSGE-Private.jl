@@ -389,6 +389,60 @@ end
 
 """
 ```
+loggrowthtopct_annualized_linear(y)
+```
+
+Linear annualization of quarter-over-quarter log growth rates (in percent): `4 y`.
+
+`loggrowthtopct_annualized` compounds, `100((exp(y/100))^4 - 1)`, which is not additive: the
+annualized pieces of a sum (e.g. the shocks of a shock decomposition) do not add up to the
+annualized sum. This version is additive. Used by `linear_annualized_shockdec_mbs`.
+"""
+function loggrowthtopct_annualized_linear(y::AbstractArray)
+    4. .* y
+end
+
+"""
+```
+loggrowthtopct_annualized_percapita_linear(y, pop_growth)
+```
+
+Linear counterpart of `loggrowthtopct_annualized_percapita`: `4 (y + 100 pop_growth)`, i.e. 4 times
+the quarterly log per-capita growth rate in percent plus 4 times the quarterly log population growth
+rate (`pop_growth`, in log units, as in `loggrowthtopct_annualized_percapita`).
+
+`y` is a vector of length `nperiods` or an `ndraws` x `nperiods` matrix; `pop_growth` has length `nperiods`.
+"""
+function loggrowthtopct_annualized_percapita_linear(y::AbstractArray, pop_growth::AbstractVector)
+    nperiods = ndims(y) == 1 ? length(y) : size(y, 2)
+    @assert length(pop_growth) == nperiods "Length of pop_growth ($(length(pop_growth))) must equal number of periods of y ($nperiods)"
+    pg = ndims(y) == 1 ? pop_growth : pop_growth'
+    4. .* (y .+ 100. .* pg)
+end
+
+"""
+```
+get_linear_transform(transform::Function)
+```
+
+Returns the linear (additive) annualization associated with a compounding growth-rate annualization:
+`loggrowthtopct_annualized` -> `loggrowthtopct_annualized_linear` and
+`loggrowthtopct_annualized_percapita` -> `loggrowthtopct_annualized_percapita_linear`.
+Any other transform (e.g. `quartertoannual`, which is already linear, `identity`, or the log-level
+transforms) is returned unchanged.
+"""
+function get_linear_transform(transform::Function)
+    if transform == loggrowthtopct_annualized_percapita
+        loggrowthtopct_annualized_percapita_linear
+    elseif transform == loggrowthtopct_annualized
+        loggrowthtopct_annualized_linear
+    else
+        transform
+    end
+end
+
+"""
+```
 get_nopop_transform(transform::Function)
 ```
 Returns the corresponding transformation which doesn't add back population
@@ -398,6 +452,8 @@ given in deviations.
 function get_nopop_transform(transform::Function)
     transform4q = if transform == loggrowthtopct_annualized_percapita
         loggrowthtopct_annualized
+    elseif transform == loggrowthtopct_annualized_percapita_linear
+        loggrowthtopct_annualized_linear
     elseif transform == logleveltopct_annualized_percapita
         logleveltopct_annualized
     else

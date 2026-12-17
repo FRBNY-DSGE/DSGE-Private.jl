@@ -60,6 +60,7 @@ my_tests = [
             "analysis/create_q4q4_mb",
             "analysis/df_to_table",
             "analysis/io",
+            "analysis/linear_shockdec",
             "analysis/meansbands",
             "analysis/meansbands_to_matrix",
             "analysis/moments",
