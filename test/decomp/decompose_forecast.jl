@@ -262,4 +262,28 @@ end
     @test_throws ArgumentError DSGE.map_on_regimes(Dict{Int, Int}(), 1:2)
 end
 
+@testset "keep_forecast_mapping: the old forecast's own parameter regimes from its conditioning quarter on" begin
+    # ss123 conventions, Dec 2026 (m_new: conditioning quarter = regime 29) vs Oct 2026 (m_old: regime 28, 29 regimes).
+    # σ_exp_rm1: parameter regime 3 (= 0) only in the conditioning quarter. σ_r_m1: on (1) through it, off (2) after.
+    m2p_new = Dict(:σ_exp_rm1 => OrderedDict{Int, Int}(r => (r == 29 ? 3 : 2) for r in 1:30),
+                   :σ_r_m1    => OrderedDict{Int, Int}(r => (r <= 29 ? 1 : 2) for r in 1:30),
+                   :α         => OrderedDict{Int, Int}(r => 1 for r in 1:30))
+    m2p_old = Dict(:σ_exp_rm1 => OrderedDict{Int, Int}(r => (r == 28 ? 3 : 2) for r in 1:29),
+                   :σ_r_m1    => OrderedDict{Int, Int}(r => (r <= 28 ? 1 : 2) for r in 1:29),
+                   :α         => OrderedDict{Int, Int}(r => (r >= 28 ? 4 : 1) for r in 1:29))   # 4: a regime α lacks
+    par(k, regs) = (key = k, value = 0.0, regimes = Dict{Symbol, Any}(:value => OrderedDict(r => 0.0 for r in regs)))
+    pars = [par(:σ_exp_rm1, 1:3), par(:σ_r_m1, 1:2), par(:α, 1:2)]
+    inputs = deepcopy((m2p_new, m2p_old))
+    out = DSGE.keep_forecast_mapping(m2p_new, m2p_old, pars, 28)
+    @test (m2p_new, m2p_old) == inputs                                   # inputs unchanged
+    @test all(out[:σ_exp_rm1][r] == m2p_new[:σ_exp_rm1][r] for r in 1:27)  # history: the new mapping
+    @test out[:σ_exp_rm1][28] == 3 && out[:σ_exp_rm1][29] == 2            # old conditioning quarter / horizon
+    @test out[:σ_r_m1][28] == 1 && out[:σ_r_m1][29] == 2
+    @test out[:σ_exp_rm1][30] == 2 == m2p_new[:σ_exp_rm1][30]            # beyond m_old's regimes: untouched
+    @test out[:α] == m2p_new[:α]                                         # old parameter regime 4 missing: new mapping kept
+    @test out[:σ_r_m1] !== m2p_new[:σ_r_m1]
+    # Same rounds: nothing changes
+    @test DSGE.keep_forecast_mapping(m2p_old, m2p_old, pars, 28) == m2p_old
+end
+
 end # module TestDecomposeForecast
