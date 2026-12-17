@@ -230,6 +230,25 @@ function new_params_on_old_model(m_new::AbstractDSGEModel, m_old::AbstractDSGEMo
     return pars, vals
 end
 
+"""
+```
+set_initial_gaps!(df, m)
+```
+AIT models (e.g. ss104) observe the initial output and price gaps in 2020Q2 (`obs_ygap`, `obs_pgap`), set to
+`-get_setting(m, :ygap_value)` and `-get_setting(m, :pgap_value)`. Write `m`'s values into that row of `df`. Each gap is
+written only when `df` has the column and `m` has the setting, so models without AIT (e.g. ss123) are left alone.
+"""
+function set_initial_gaps!(df::DataFrame, m::AbstractDSGEModel)
+    ind = findfirst(df[!, :date] .== Date("2020-06-30"))
+    isnothing(ind) && return df
+    for (col, key) in ((:obs_ygap, :ygap_value), (:obs_pgap, :pgap_value))
+        if hasproperty(df, col) && haskey(m.settings, key)
+            df[ind, col] = -get_setting(m, key)
+        end
+    end
+    return df
+end
+
 function decompose_forecast(m_new::M, m_old::M, df_new::DataFrame, df_old::DataFrame,
                             params_new::Vector{Float64}, params_old::Vector{Float64},
                             cond_new::Symbol, cond_old::Symbol, classes::Vector{Symbol};
@@ -452,11 +471,7 @@ function decompose_forecast(m_new::M, m_old::M, df_new::DataFrame, df_old::DataF
     end
 
     # Use new model's initial pgap and ygap
-    ind_init = findfirst(df_old[!, :date] .== Date("2020-06-30"))
-    if !isnothing(ind_init)
-        df_old[ind_init, :obs_ygap] = -get_setting(m_new, :ygap_value)
-        df_old[ind_init, :obs_pgap] = -get_setting(m_new, :pgap_value)
-    end
+    set_initial_gaps!(df_old, m_new)
 
     #m_new with changes made to allow for forecasting with old data, old_df, new params so out3 - out4 shows the effect of the
     #difference between df_new_lesscond with last row of df_old as last row of df_new_lesscond and df_old - so this is the
@@ -484,11 +499,7 @@ function decompose_forecast(m_new::M, m_old::M, df_new::DataFrame, df_old::DataF
     #m_new_olddf <= Setting(:flexible_ait_ρ_smooth, get_setting(m_old,:flexible_ait_ρ_smooth))
 
     # Reset to old initial pgap and ygap
-    ind_init = findfirst(df_old[!, :date] .== Date("2020-06-30"))
-    if !isnothing(ind_init)
-        df_old[ind_init, :obs_ygap] = -get_setting(m_old, :ygap_value)
-        df_old[ind_init, :obs_pgap] = -get_setting(m_old, :pgap_value)
-    end
+    set_initial_gaps!(df_old, m_old)
 
     #when out4 and out5 are subtracted, we are just seeing the effect of the changes made to the model for AIT
     #out5 = f(m_new_olddf, df_old, params_new, cond_old, outputs = [:forecast, :shockdec],

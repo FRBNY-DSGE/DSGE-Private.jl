@@ -224,4 +224,27 @@ end
 end
 end
 
+@testset "set_initial_gaps!: AIT models set the 2020Q2 gaps, models without AIT are left alone" begin
+    dates = DSGE.quarter_range(DSGE.quartertodate("2020-Q1"), DSGE.quartertodate("2020-Q3"))
+    df_ait = DataFrame(:date => collect(dates), :obs_ygap => [0., 0., 0.], :obs_pgap => [0., 0., 0.])
+    m = AnSchorfheide()                       # no :ygap_value / :pgap_value settings (like ss123)
+    # Model without the settings: no-op, used to throw KeyError(:ygap_value)
+    df0 = deepcopy(df_ait)
+    @test DSGE.set_initial_gaps!(df0, m) === df0
+    @test isequal(df0, df_ait)
+    # Data without the gap columns (ss123 data): no-op
+    df_plain = DataFrame(:date => collect(dates), :obs_gdp => [1., 2., 3.])
+    @test isequal(DSGE.set_initial_gaps!(deepcopy(df_plain), m), df_plain)
+    # AIT model: row 2020Q2 gets minus the settings; other rows untouched (previous behaviour)
+    m <= Setting(:ygap_value, 1.5)
+    m <= Setting(:pgap_value, -0.25)
+    df1 = DSGE.set_initial_gaps!(deepcopy(df_ait), m)
+    @test df1.obs_ygap == [0., -1.5, 0.]
+    @test df1.obs_pgap == [0., 0.25, 0.]
+    @test isequal(DSGE.set_initial_gaps!(deepcopy(df_plain), m), df_plain)
+    # Sample without 2020Q2: no-op
+    df_late = DataFrame(:date => [DSGE.quartertodate("2021-Q1")], :obs_ygap => [0.], :obs_pgap => [0.])
+    @test isequal(DSGE.set_initial_gaps!(deepcopy(df_late), m), df_late)
+end
+
 end # module TestDecomposeForecast
