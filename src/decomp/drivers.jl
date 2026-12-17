@@ -249,6 +249,24 @@ function set_initial_gaps!(df::DataFrame, m::AbstractDSGEModel)
     return df
 end
 
+"""
+```
+map_on_regimes(d, regimes)
+```
+A model-regime => parameter-regime mapping like `d` (same type), on the model regimes `regimes`: each regime `d` has
+keeps its value, regimes after `d`'s last take the value of `d`'s last regime, and regimes before `d`'s first take
+the value of its first. `d` is not changed.
+"""
+function map_on_regimes(d::AbstractDict, regimes)
+    isempty(d) && throw(ArgumentError("map_on_regimes: empty mapping"))
+    rs = sort(collect(keys(d)))
+    out = empty(d)
+    for r in sort(collect(regimes))
+        out[r] = haskey(d, r) ? d[r] : (r > rs[end] ? d[rs[end]] : d[rs[1]])
+    end
+    return out
+end
+
 function decompose_forecast(m_new::M, m_old::M, df_new::DataFrame, df_old::DataFrame,
                             params_new::Vector{Float64}, params_old::Vector{Float64},
                             cond_new::Symbol, cond_old::Symbol, classes::Vector{Symbol};
@@ -465,10 +483,16 @@ function decompose_forecast(m_new::M, m_old::M, df_new::DataFrame, df_old::DataF
     m_old_params = deepcopy(m_old.parameters)
     m_old_mod2par = haskey(m_old.settings, :model2para_regime) ? deepcopy(get_setting(m_old, :model2para_regime)) : nothing
 
+    # σ_condgdp / σ_condcorepce as in the old forecast. m_new_olddf has m_new's regimes, which can be more than
+    # m_old's (the forecast conventions add a regime per quarter: ss123 Dec 2026 has 30, Oct 2026 29), so the old
+    # mapping is put on m_new_olddf's regimes (later regimes take its last regime's value, the old forecast horizon).
+    # Copying m_old's mapping as is threw "Key error for parameter σ_condgdp in regime 30" when solving m_new_olddf.
     for k in cond_meas_err_paras
         haskey(get_setting(m_old, :model2para_regime), k) || continue
-        get_setting(m_new_olddf, :model2para_regime)[k] = deepcopy(get_setting(m_old, :model2para_regime)[k])
+        m2p_olddf = get_setting(m_new_olddf, :model2para_regime)
+        m2p_olddf[k] = map_on_regimes(get_setting(m_old, :model2para_regime)[k], keys(m2p_olddf[k]))
     end
+    #= Old: get_setting(m_new_olddf, :model2para_regime)[k] = deepcopy(get_setting(m_old, :model2para_regime)[k]) =#
 
     # Use new model's initial pgap and ygap
     set_initial_gaps!(df_old, m_new)

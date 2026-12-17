@@ -1,6 +1,6 @@
 module TestDecomposeForecast   # isolated from other test files' globals
 
-using DSGE, Test, ModelConstructors, DataFrames, Dates, HDF5, Random
+using DSGE, Test, ModelConstructors, DataFrames, Dates, HDF5, Random, OrderedCollections
 
 @testset "decompose_forecast (bugs doc §1.5): old data is placed on the new dates by date" begin
     q(y, n) = DSGE.quartertodate("$y-Q$n")
@@ -245,6 +245,21 @@ end
     # Sample without 2020Q2: no-op
     df_late = DataFrame(:date => [DSGE.quartertodate("2021-Q1")], :obs_ygap => [0.], :obs_pgap => [0.])
     @test isequal(DSGE.set_initial_gaps!(deepcopy(df_late), m), df_late)
+end
+
+
+@testset "map_on_regimes: an old model's σ_cond mapping on a model with more regimes (ss123 conventions)" begin
+    # Oct 2026 ss123 (29 regimes): σ_condgdp on (2) only in the conditioning quarter 2026Q3 = regime 28
+    d_old = OrderedDict{Int, Int}(r => (r == 28 ? 2 : 1) for r in 1:29)
+    d = DSGE.map_on_regimes(d_old, 1:30)                  # Dec 2026 has 30 regimes
+    @test d isa OrderedDict{Int, Int}
+    @test sort(collect(keys(d))) == collect(1:30)
+    @test all(d[r] == d_old[r] for r in 1:29)
+    @test d[30] == d_old[29] == 1                         # the old horizon value, not a KeyError at regime 30
+    @test length(d_old) == 29                             # input unchanged
+    @test DSGE.map_on_regimes(d_old, 1:29) == d_old        # same regimes: same mapping
+    @test DSGE.map_on_regimes(Dict(2 => 3, 4 => 5), 1:6) == Dict(1 => 3, 2 => 3, 3 => 3, 4 => 5, 5 => 5, 6 => 5)
+    @test_throws ArgumentError DSGE.map_on_regimes(Dict{Int, Int}(), 1:2)
 end
 
 end # module TestDecomposeForecast
