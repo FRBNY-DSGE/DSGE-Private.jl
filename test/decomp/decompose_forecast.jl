@@ -1,6 +1,6 @@
 module TestDecomposeForecast   # isolated from other test files' globals
 
-using DSGE, Test, ModelConstructors, DataFrames, Dates, HDF5, Random
+using DSGE, Test, ModelConstructors, DataFrames, Dates, HDF5, Random, OrderedCollections
 
 @testset "decompose_forecast (bugs doc §1.5): old data is placed on the new dates by date" begin
     q(y, n) = DSGE.quartertodate("$y-Q$n")
@@ -222,6 +222,68 @@ end
         @test parts[ok] ≈ total[ok] atol = 1e-8
     end
 end
+end
+
+@testset "set_initial_gaps!: AIT models set the 2020Q2 gaps, models without AIT are left alone" begin
+    dates = DSGE.quarter_range(DSGE.quartertodate("2020-Q1"), DSGE.quartertodate("2020-Q3"))
+    df_ait = DataFrame(:date => collect(dates), :obs_ygap => [0., 0., 0.], :obs_pgap => [0., 0., 0.])
+    m = AnSchorfheide()                       # no :ygap_value / :pgap_value settings (like ss123)
+    # Model without the settings: no-op, used to throw KeyError(:ygap_value)
+    df0 = deepcopy(df_ait)
+    @test DSGE.set_initial_gaps!(df0, m) === df0
+    @test isequal(df0, df_ait)
+    # Data without the gap columns (ss123 data): no-op
+    df_plain = DataFrame(:date => collect(dates), :obs_gdp => [1., 2., 3.])
+    @test isequal(DSGE.set_initial_gaps!(deepcopy(df_plain), m), df_plain)
+    # AIT model: row 2020Q2 gets minus the settings; other rows untouched (previous behaviour)
+    m <= Setting(:ygap_value, 1.5)
+    m <= Setting(:pgap_value, -0.25)
+    df1 = DSGE.set_initial_gaps!(deepcopy(df_ait), m)
+    @test df1.obs_ygap == [0., -1.5, 0.]
+    @test df1.obs_pgap == [0., 0.25, 0.]
+    @test isequal(DSGE.set_initial_gaps!(deepcopy(df_plain), m), df_plain)
+    # Sample without 2020Q2: no-op
+    df_late = DataFrame(:date => [DSGE.quartertodate("2021-Q1")], :obs_ygap => [0.], :obs_pgap => [0.])
+    @test isequal(DSGE.set_initial_gaps!(deepcopy(df_late), m), df_late)
+end
+
+
+@testset "map_on_regimes: an old model's σ_cond mapping on a model with more regimes (ss123 conventions)" begin
+    # Oct 2026 ss123 (29 regimes): σ_condgdp on (2) only in the conditioning quarter 2026Q3 = regime 28
+    d_old = OrderedDict{Int, Int}(r => (r == 28 ? 2 : 1) for r in 1:29)
+    d = DSGE.map_on_regimes(d_old, 1:30)                  # Dec 2026 has 30 regimes
+    @test d isa OrderedDict{Int, Int}
+    @test sort(collect(keys(d))) == collect(1:30)
+    @test all(d[r] == d_old[r] for r in 1:29)
+    @test d[30] == d_old[29] == 1                         # the old horizon value, not a KeyError at regime 30
+    @test length(d_old) == 29                             # input unchanged
+    @test DSGE.map_on_regimes(d_old, 1:29) == d_old        # same regimes: same mapping
+    @test DSGE.map_on_regimes(Dict(2 => 3, 4 => 5), 1:6) == Dict(1 => 3, 2 => 3, 3 => 3, 4 => 5, 5 => 5, 6 => 5)
+    @test_throws ArgumentError DSGE.map_on_regimes(Dict{Int, Int}(), 1:2)
+end
+
+@testset "keep_forecast_mapping: the old forecast's own parameter regimes from its conditioning quarter on" begin
+    # ss123 conventions, Dec 2026 (m_new: conditioning quarter = regime 29) vs Oct 2026 (m_old: regime 28, 29 regimes).
+    # σ_exp_rm1: parameter regime 3 (= 0) only in the conditioning quarter. σ_r_m1: on (1) through it, off (2) after.
+    m2p_new = Dict(:σ_exp_rm1 => OrderedDict{Int, Int}(r => (r == 29 ? 3 : 2) for r in 1:30),
+                   :σ_r_m1    => OrderedDict{Int, Int}(r => (r <= 29 ? 1 : 2) for r in 1:30),
+                   :α         => OrderedDict{Int, Int}(r => 1 for r in 1:30))
+    m2p_old = Dict(:σ_exp_rm1 => OrderedDict{Int, Int}(r => (r == 28 ? 3 : 2) for r in 1:29),
+                   :σ_r_m1    => OrderedDict{Int, Int}(r => (r <= 28 ? 1 : 2) for r in 1:29),
+                   :α         => OrderedDict{Int, Int}(r => (r >= 28 ? 4 : 1) for r in 1:29))   # 4: a regime α lacks
+    par(k, regs) = (key = k, value = 0.0, regimes = Dict{Symbol, Any}(:value => OrderedDict(r => 0.0 for r in regs)))
+    pars = [par(:σ_exp_rm1, 1:3), par(:σ_r_m1, 1:2), par(:α, 1:2)]
+    inputs = deepcopy((m2p_new, m2p_old))
+    out = DSGE.keep_forecast_mapping(m2p_new, m2p_old, pars, 28)
+    @test (m2p_new, m2p_old) == inputs                                   # inputs unchanged
+    @test all(out[:σ_exp_rm1][r] == m2p_new[:σ_exp_rm1][r] for r in 1:27)  # history: the new mapping
+    @test out[:σ_exp_rm1][28] == 3 && out[:σ_exp_rm1][29] == 2            # old conditioning quarter / horizon
+    @test out[:σ_r_m1][28] == 1 && out[:σ_r_m1][29] == 2
+    @test out[:σ_exp_rm1][30] == 2 == m2p_new[:σ_exp_rm1][30]            # beyond m_old's regimes: untouched
+    @test out[:α] == m2p_new[:α]                                         # old parameter regime 4 missing: new mapping kept
+    @test out[:σ_r_m1] !== m2p_new[:σ_r_m1]
+    # Same rounds: nothing changes
+    @test DSGE.keep_forecast_mapping(m2p_old, m2p_old, pars, 28) == m2p_old
 end
 
 end # module TestDecomposeForecast

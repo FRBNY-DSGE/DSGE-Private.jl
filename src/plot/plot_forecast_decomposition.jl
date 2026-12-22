@@ -187,6 +187,16 @@ function plot_forecast_decomposition(m_new::M, m_old::M, vars::Vector{Symbol}, c
             push!(groups, ShockGroup("Other", [:model], colorant"red"))
         end
         push!(groups, ShockGroup("Parameters", [:param], colorant"green"))
+    else
+        # The line is the total change (new - old forecast) = Σ shock contributions + change in the deterministic trend
+        # (initial state) + change in the trend (steady state; differs whenever the parameters do). The shock groups
+        # (shock_groupings / policy_shock_groupings) hold neither of the last two, so the bars did not add up to the line
+        # (ss123 Dec vs Oct 2026: by up to 0.49 in the forecast, 2.1 in 2021-26 history). Add them as one more bar.
+        listed = vcat([g.shocks for g in groups]...)
+        missing_parts = Base.filter(s -> !(s in listed), [:trend, :dettrend])
+        if !isempty(missing_parts)
+            groups = vcat(groups, [ShockGroup("Trend + Initial State", missing_parts, colorant"gray60")])
+        end
     end
 
     # Get titles if not provided

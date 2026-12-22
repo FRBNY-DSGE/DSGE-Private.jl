@@ -230,6 +230,68 @@ function new_params_on_old_model(m_new::AbstractDSGEModel, m_old::AbstractDSGEMo
     return pars, vals
 end
 
+"""
+```
+set_initial_gaps!(df, m)
+```
+AIT models (e.g. ss104) observe the initial output and price gaps in 2020Q2 (`obs_ygap`, `obs_pgap`), set to
+`-get_setting(m, :ygap_value)` and `-get_setting(m, :pgap_value)`. Write `m`'s values into that row of `df`. Each gap is
+written only when `df` has the column and `m` has the setting, so models without AIT (e.g. ss123) are left alone.
+"""
+function set_initial_gaps!(df::DataFrame, m::AbstractDSGEModel)
+    ind = findfirst(df[!, :date] .== Date("2020-06-30"))
+    isnothing(ind) && return df
+    for (col, key) in ((:obs_ygap, :ygap_value), (:obs_pgap, :pgap_value))
+        if hasproperty(df, col) && haskey(m.settings, key)
+            df[ind, col] = -get_setting(m, key)
+        end
+    end
+    return df
+end
+
+"""
+```
+map_on_regimes(d, regimes)
+```
+A model-regime => parameter-regime mapping like `d` (same type), on the model regimes `regimes`: each regime `d` has
+keeps its value, regimes after `d`'s last take the value of `d`'s last regime, and regimes before `d`'s first take
+the value of its first. `d` is not changed.
+"""
+function map_on_regimes(d::AbstractDict, regimes)
+    isempty(d) && throw(ArgumentError("map_on_regimes: empty mapping"))
+    rs = sort(collect(keys(d)))
+    out = empty(d)
+    for r in sort(collect(regimes))
+        out[r] = haskey(d, r) ? d[r] : (r > rs[end] ? d[rs[end]] : d[rs[1]])
+    end
+    return out
+end
+
+"""
+```
+keep_forecast_mapping(m2p, m2p_old, pars, r_start)
+```
+A copy of the `model2para_regime` dict `m2p` in which, for each parameter of `pars` that both dicts map, the model
+regimes `>= r_start` take `m2p_old`'s parameter regimes, provided the parameter has every parameter regime that
+`m2p_old` uses there (otherwise that parameter keeps `m2p`'s mapping). Neither input is changed.
+"""
+function keep_forecast_mapping(m2p::AbstractDict, m2p_old::AbstractDict, pars, r_start::Int)
+    out = deepcopy(m2p)
+    for p in pars
+        k = p.key
+        (haskey(out, k) && haskey(m2p_old, k)) || continue
+        regs = [r for r in keys(m2p_old[k]) if r >= r_start]
+        have = (!isempty(p.regimes) && haskey(p.regimes, :value)) ? keys(p.regimes[:value]) : (1,)
+        all(m2p_old[k][r] in have for r in regs) || continue
+        d = copy(out[k])
+        for r in regs
+            d[r] = m2p_old[k][r]
+        end
+        out[k] = d
+    end
+    return out
+end
+
 function decompose_forecast(m_new::M, m_old::M, df_new::DataFrame, df_old::DataFrame,
                             params_new::Vector{Float64}, params_old::Vector{Float64},
                             cond_new::Symbol, cond_old::Symbol, classes::Vector{Symbol};
@@ -309,8 +371,13 @@ function decompose_forecast(m_new::M, m_old::M, df_new::DataFrame, df_old::DataF
     if gap_exists #do not do unless there is a gap in forecasts
         for k in cond_meas_err_paras
             get_setting(m_new, :model2para_regime)[k][new_regime] = 1
-            #turn on for m_old's conditional quarter
-            get_setting(m_new, :model2para_regime)[k][old_regime] = 2
+            # m_old's conditional quarter: as in the old forecast (on, regime 2, only if the old forecast used it, i.e.
+            # cond_type = :full under the forecast conventions), so out3 - out4 is a pure data revision
+            m2p_o = haskey(m_old.settings, :model2para_regime) ? get_setting(m_old, :model2para_regime) : nothing
+            get_setting(m_new, :model2para_regime)[k][old_regime] =
+                (!isnothing(m2p_o) && haskey(m2p_o, k) && haskey(m2p_o[k], old_regime)) ? m2p_o[k][old_regime] : 2
+            #= Old: always on, also for :semi / :none old forecasts, which never had it
+            get_setting(m_new, :model2para_regime)[k][old_regime] = 2 =#
         end
     end
 
@@ -340,7 +407,11 @@ function decompose_forecast(m_new::M, m_old::M, df_new::DataFrame, df_old::DataF
     # DATA
     # Remove just latest quarter of data
 
-    df_new_lesscond = df_new[df_new[!, :date] .<= DSGE.iterate_quarters(get_setting(m_new, :date_conditional_end), -1), :]
+    # From df_new_oldspd (the new data with the old SPD), not df_new: out1 - out1_5 already holds every SPD change. Built
+    # from df_new, out2/out3 had the new SPD again, so an SPD revision before the latest quarter showed up in :spd and,
+    # with the opposite sign, in :release, and once more in :cond / :revise.
+    df_new_lesscond = df_new_oldspd[df_new_oldspd[!, :date] .<= DSGE.iterate_quarters(get_setting(m_new, :date_conditional_end), -1), :]
+    #= Old: df_new_lesscond = df_new[df_new[!, :date] .<= DSGE.iterate_quarters(get_setting(m_new, :date_conditional_end), -1), :] =#
 
     #this is a forecast with m_new, new params, and df without latest quarter of data
     out2 = f(m_new, df_new_lesscond, params_new, :none, outputs = [:forecast, :shockdec],
@@ -446,17 +517,19 @@ function decompose_forecast(m_new::M, m_old::M, df_new::DataFrame, df_old::DataF
     m_old_params = deepcopy(m_old.parameters)
     m_old_mod2par = haskey(m_old.settings, :model2para_regime) ? deepcopy(get_setting(m_old, :model2para_regime)) : nothing
 
+    # σ_condgdp / σ_condcorepce as in the old forecast. m_new_olddf has m_new's regimes, which can be more than
+    # m_old's (the forecast conventions add a regime per quarter: ss123 Dec 2026 has 30, Oct 2026 29), so the old
+    # mapping is put on m_new_olddf's regimes (later regimes take its last regime's value, the old forecast horizon).
+    # Copying m_old's mapping as is threw "Key error for parameter σ_condgdp in regime 30" when solving m_new_olddf.
     for k in cond_meas_err_paras
         haskey(get_setting(m_old, :model2para_regime), k) || continue
-        get_setting(m_new_olddf, :model2para_regime)[k] = deepcopy(get_setting(m_old, :model2para_regime)[k])
+        m2p_olddf = get_setting(m_new_olddf, :model2para_regime)
+        m2p_olddf[k] = map_on_regimes(get_setting(m_old, :model2para_regime)[k], keys(m2p_olddf[k]))
     end
+    #= Old: get_setting(m_new_olddf, :model2para_regime)[k] = deepcopy(get_setting(m_old, :model2para_regime)[k]) =#
 
     # Use new model's initial pgap and ygap
-    ind_init = findfirst(df_old[!, :date] .== Date("2020-06-30"))
-    if !isnothing(ind_init)
-        df_old[ind_init, :obs_ygap] = -get_setting(m_new, :ygap_value)
-        df_old[ind_init, :obs_pgap] = -get_setting(m_new, :pgap_value)
-    end
+    set_initial_gaps!(df_old, m_new)
 
     #m_new with changes made to allow for forecasting with old data, old_df, new params so out3 - out4 shows the effect of the
     #difference between df_new_lesscond with last row of df_old as last row of df_new_lesscond and df_old - so this is the
@@ -484,11 +557,7 @@ function decompose_forecast(m_new::M, m_old::M, df_new::DataFrame, df_old::DataF
     #m_new_olddf <= Setting(:flexible_ait_ρ_smooth, get_setting(m_old,:flexible_ait_ρ_smooth))
 
     # Reset to old initial pgap and ygap
-    ind_init = findfirst(df_old[!, :date] .== Date("2020-06-30"))
-    if !isnothing(ind_init)
-        df_old[ind_init, :obs_ygap] = -get_setting(m_old, :ygap_value)
-        df_old[ind_init, :obs_pgap] = -get_setting(m_old, :pgap_value)
-    end
+    set_initial_gaps!(df_old, m_old)
 
     #when out4 and out5 are subtracted, we are just seeing the effect of the changes made to the model for AIT
     #out5 = f(m_new_olddf, df_old, params_new, cond_old, outputs = [:forecast, :shockdec],
@@ -529,6 +598,15 @@ function decompose_forecast(m_new::M, m_old::M, df_new::DataFrame, df_old::DataF
             end
             m_old <= Setting(:model2para_regime, m2p)
         end
+    end
+    # The old forecast's own parameter regimes from its conditioning quarter on (model regimes >= m_old's
+    # reg_forecast_start), wherever the new parameters have those parameter regimes. Under the forecast conventions they
+    # depend on the forecast date (ss123: σ_exp_rm1-6 = 0, σ_cond on in the conditioning quarter; anticipated policy
+    # shocks off after it); m_new's mapping placed them a quarter later, so with identical parameters out7 - out8 was not
+    # 0 (8.6e-3 for ss123 Dec vs Oct 2026) and that setting change was booked as :param instead of :model (Other).
+    if !isnothing(m_old_mod2par) && haskey(m_old.settings, :model2para_regime) && haskey(m_old.settings, :reg_forecast_start)
+        m_old <= Setting(:model2para_regime, keep_forecast_mapping(get_setting(m_old, :model2para_regime), m_old_mod2par,
+                                                                    m_old.parameters, get_setting(m_old, :reg_forecast_start)))
     end
     #= Old: assumed both models have the same parameters in the same order
     m_old.parameters = deepcopy(m_new.parameters)
@@ -769,8 +847,10 @@ function decompose_forecast(m_new::M, m_old::M, df_new::DataFrame, df_old::DataF
            #trend_new = out1[trendvar][1:size(out8[trendvar])[1], 1:size(out8[trendvar])[2]]
             trend_old = out8[trendvar]
 
+            #= debug output
             println(size(trend_new))
             println(size(trend_old))
+            =#
 
             trend_comp = trend_new - trend_old
         else

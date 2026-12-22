@@ -63,6 +63,10 @@ series. This method is called by the higher-level functions as well as
 
 ## Keyword arguments
 - `fourquarter::Bool`: produce four-quarter results instead of annualized quarter-to-quarter results
+- `linear_annualize::Bool`: (model-level methods, default `false`) annualize quarterly log growth rates
+  linearly, `4 y` (plus `400` times population growth for per-capita series), instead of compounding
+  (`get_linear_transform`). Use it for a `trend_nostates` passed to
+  `plot_shock_decomposition(...; linear_annualize = true)`.
 - `verbose::Symbol`: level of verbosity: `:high`, `:low`, `:none`
 - `y0::AbstractFloat`: value of `y` in the period prior to the
   first period. This is used to compute growth rates for the first
@@ -76,7 +80,7 @@ series. This method is called by the higher-level functions as well as
 function reverse_transform(m::AbstractDSGEModel, untransformed::AbstractArray, start_date::Dates.Date,
                            vars::Vector{Symbol}, class::Symbol;
                            fourquarter::Bool = false, accumulate::Bool = false,
-                           verbose::Symbol = :low)
+                           linear_annualize::Bool = false, verbose::Symbol = :low)
     df = DataFrame()
     nperiods = size(untransformed, 2)
     end_date = iterate_quarters(start_date, nperiods - 1)
@@ -88,11 +92,12 @@ function reverse_transform(m::AbstractDSGEModel, untransformed::AbstractArray, s
     end
 
     reverse_transform(m, df, class; fourquarter = fourquarter,
-                      accumulate = accumulate, verbose = verbose)
+                      accumulate = accumulate, linear_annualize = linear_annualize, verbose = verbose)
 end
 
 function reverse_transform(m::AbstractDSGEModel, untransformed::DataFrame, class::Symbol;
-                           fourquarter::Bool = false, accumulate::Bool = false, verbose::Symbol = :low)
+                           fourquarter::Bool = false, accumulate::Bool = false,
+                           linear_annualize::Bool = false, verbose::Symbol = :low)
     # Dates
     @assert (:date in propertynames(untransformed)) "untransformed must have a date column"
     date_list  = convert(Vector{Dates.Date}, untransformed[!,:date])
@@ -129,6 +134,8 @@ function reverse_transform(m::AbstractDSGEModel, untransformed::DataFrame, class
             rev_transform = get_transform4q(rev_transform)
         elseif accumulate
             rev_transform = get_transformlvl(rev_transform)
+        elseif linear_annualize
+            rev_transform = get_linear_transform(rev_transform)
         end
         transformed[!,var] = reverse_transform(y, rev_transform; fourquarter = fourquarter,
                                                accumulate = accumulate,
@@ -180,11 +187,13 @@ function reverse_transform(y::AbstractArray, rev_transform::Function;
     else
         if rev_transform in [logleveltopct_annualized_percapita]
             rev_transform(y, pop_growth, y0)
-        elseif rev_transform in [loggrowthtopct_annualized_percapita, loggrowthtopct_percapita]
+        elseif rev_transform in [loggrowthtopct_annualized_percapita, loggrowthtopct_percapita,
+                                 loggrowthtopct_annualized_percapita_linear]
             rev_transform(y, pop_growth)
         elseif rev_transform in [logleveltopct_annualized, logleveltopct_annualized_approx]
             rev_transform(y, y0)
-        elseif rev_transform in [loggrowthtopct_annualized, loggrowthtopct, quartertoannual, identity, plus_two]
+        elseif rev_transform in [loggrowthtopct_annualized, loggrowthtopct, quartertoannual, identity, plus_two,
+                                 loggrowthtopct_annualized_linear]
             rev_transform(y)
         else
             error("Invalid reverse transform: $rev_transform")

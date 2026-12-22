@@ -27,6 +27,13 @@ Plot shock decomposition(s) for `var` or `vars`.
 - `plotroot::String`: if nonempty, plots will be saved in that directory
 - `title::String` or `titles::Vector{String}`
 - `verbose::Symbol`
+- `linear_annualize::Bool = false`: annualize quarterly growth rates linearly (4 times the quarterly log
+  growth rate, plus 4 times population growth for per-capita series) in both the bars and the line, so
+  the bars add up to the line. The means are recomputed from the raw forecast output
+  (`linear_annualized_shockdec_mbs`); the saved means-and-bands files are not used for those series and
+  not changed. A `trend_nostates` passed with it must be annualized the same way
+  (`reverse_transform(m, df, class; linear_annualize = true)`). Default: the saved means, in which each
+  piece is annualized by compounding, so the bars of growth-rate series do not add up exactly to the line.
 
 See `?shockdec` for additional keyword arguments, all of which can be passed
 into `plot_history_and_forecast`.
@@ -41,12 +48,13 @@ function plot_shock_decomposition(m::AbstractDSGEModel, var::Symbol, class::Symb
                                   trend_nostates::DataFrame = DataFrame(), df_enddate::Date = Date(2100,12,31),
                                   groups::Vector{ShockGroup} = shock_groupings(m), ylim_dict = Dict(),
                                   product::Symbol = :shockdec, ext_black::Bool = false,
+                                  linear_annualize::Bool = false,
                                   kwargs...)
     plots = plot_shock_decomposition(m, [var], class, input_type, cond_type;
                                      titles = isempty(title) ? String[] : [title], file_ext = file_ext,
                                      four_quarter_avg = four_quarter_avg, trend_nostates = trend_nostates,
                                      df_enddate = df_enddate, groups = groups, ylim_dict = ylim_dict, product = product,
-                                     ext_black = ext_black, kwargs...)
+                                     ext_black = ext_black, linear_annualize = linear_annualize, kwargs...)
     return plots[var]
 end
 
@@ -60,11 +68,16 @@ function plot_shock_decomposition(m::AbstractDSGEModel, vars::Vector{Symbol}, cl
                                   trend_nostates::DataFrame = DataFrame(), verbose::Symbol = :low,
                                   df_enddate::Date = Date(2100,12,31), ylim_dict = Dict(),
                                   product::Symbol = :shockdec, ext_black::Bool = false,
+                                  linear_annualize::Bool = false,
                                   kwargs...)
     # Read in MeansBands
     output_vars = [Symbol(prod, class) for prod in [product, :trend, :dettrend, :hist, :forecast]]
 
-    if four_quarter_avg
+    if linear_annualize
+        four_quarter_avg && error("linear_annualize = true is not available with four_quarter_avg = true")
+        mbs = linear_annualized_shockdec_mbs(m, input_type, cond_type, class, vars;
+                                             forecast_string = forecast_string, product = product)
+    elseif four_quarter_avg
         mbs = map(output_var -> read_mb_4q(m, input_type, cond_type, output_var, forecast_string = forecast_string),
                   output_vars)
 

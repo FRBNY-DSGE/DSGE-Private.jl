@@ -657,3 +657,108 @@ function mb_reverse_transform(fcast_series::AbstractArray, transform::Function,
                           y0 = y0, pop_growth = pop_growth)
     end
 end
+
+"""
+```
+linear_annualized_shockdec_mbs(m, input_type, cond_type, class, vars;
+    forecast_string = "", product = :shockdec, verbose = :none)
+```
+
+Returns the five `MeansBands` that `plot_shock_decomposition` reads, in its order (`product`, `:trend`,
+`:dettrend`, `:hist`, `:forecast`, each of class `class`), with the means of the variables in `vars`
+whose reverse transform annualizes a quarterly log growth rate by compounding
+(`loggrowthtopct_annualized`, `loggrowthtopct_annualized_percapita`) recomputed from the raw forecast
+output with the linear annualization (`get_linear_transform`): 4 times the quarterly log growth rate in
+percent, plus 4 times population growth (`400 pop_growth`) for the trend, history and forecast of
+per-capita series. Shock contributions and the deterministic trend are deviations and get no
+population growth, as in `mb_reverse_transform`.
+
+Because the linear annualization is additive and the raw output satisfies, draw by draw,
+`sum(shockdec) + trend + dettrend = hist (forecast)`, the bars of the shock decomposition then add up to
+its line (up to the numerical accuracy of that identity and, for full-distribution output, as long as
+the history/forecast and the shock decomposition were computed from the same draws). With the
+compounding annualization they do not, since each piece is annualized separately.
+
+All other variables and columns are the saved means, unchanged (e.g. `quartertoannual` series, which are
+already linear). Bands are not recomputed: the shock-decomposition plot uses only the means. The saved
+means-and-bands files are not modified. The raw shock-decomposition array is memory-mapped when the
+installed JLD2 supports it (it can be large for full-distribution output), and otherwise read whole.
+"""
+function linear_annualized_shockdec_mbs(m::AbstractDSGEModel, input_type::Symbol, cond_type::Symbol,
+                                        class::Symbol, vars::Vector{Symbol};
+                                        forecast_string::String = "", product::Symbol = :shockdec,
+                                        verbose::Symbol = :none)
+    @assert product in [:shockdec, :shockdecseq, :shockdecqtrs] "product must be a shock decomposition, got $product"
+
+    products   = [product, :trend, :dettrend, :hist, :forecast]
+    mbs        = map(p -> read_mb(m, input_type, cond_type, Symbol(p, class); forecast_string = forecast_string),
+                     products)
+    class in [:obs, :pseudo] || return mbs # states have no reverse transforms: nothing to annualize
+    class_long = get_class_longname(class)
+    population_data, population_forecast = load_population_growth(m, verbose = verbose)
+
+    for (mb, p) in zip(mbs, products)
+        output_var = Symbol(p, class)
+        filename   = get_meansbands_input_file(m, input_type, cond_type, output_var; forecast_string = forecast_string)
+        metadata   = get_mb_metadata(m, input_type, cond_type, output_var; forecast_string = forecast_string)
+        date_list  = collect(keys(metadata[:date_inds])) # in the order of the raw output's columns
+        pop_growth = get_mb_population_series(p, population_data, population_forecast, date_list)
+        transforms = JLD2.jldopen(file -> read(file, string(class_long) * "_revtransforms"), filename, "r")
+
+        # Linear transform of each variable to recompute (deviations: no population growth)
+        lin = OrderedDict{Symbol, Function}()
+        for var in vars
+            transform = parse_transform(transforms[var])
+            get_linear_transform(transform) == transform && continue
+            if p in [:shockdec, :dettrend, :shockdecseq, :shockdecqtrs]
+                transform = get_nopop_transform(transform)
+            end
+            lin[var] = get_linear_transform(transform)
+        end
+        isempty(lin) && continue
+
+        rows = Dict(d => i for (i, d) in enumerate(mb.means[!, :date]))
+        function set_means!(col::Symbol, series::AbstractMatrix, transform::Function)
+            means = vec(mean(reverse_transform(series, transform; pop_growth = pop_growth), dims = 1))
+            @assert length(means) == length(date_list) "raw output of $output_var has $(length(means)) periods, metadata $(length(date_list))"
+            newcol = fill(NaN, size(mb.means, 1))
+            for (d, x) in zip(date_list, means)
+                haskey(rows, d) && (newcol[rows[d]] = x)
+            end
+            mb.means[!, col] = newcol
+        end
+
+        if p in [:shockdec, :shockdecseq, :shockdecqtrs]
+            JLD2.jldopen(filename, "r") do file
+                var_inds   = read(file, string(class_long) * "_indices")
+                shock_inds = read(file, "shock_indices")
+                arr        = _read_raw_array(file, "arr")
+                for (var, transform) in lin, (shock, si) in shock_inds
+                    series = ndims(arr) == 4 ? arr[:, var_inds[var], :, si] : reshape(arr[var_inds[var], :, si], 1, :)
+                    set_means!(Symbol(var, DSGE_SHOCKDEC_DELIM, shock), series, transform)
+                end
+            end
+        else
+            for (var, transform) in lin
+                series, _ = read_forecast_output(m, input_type, cond_type, output_var, var;
+                                                 forecast_string = forecast_string)
+                set_means!(var, series, transform)
+            end
+        end
+        mb.metadata[:linear_annualize] = collect(keys(lin))
+    end
+    return mbs
+end
+
+# Memory-map a raw output array when the installed JLD2 supports it (uncompressed, contiguous dataset);
+# otherwise read it whole.
+function _read_raw_array(file::JLD2.JLDFile, name::String)
+    if isdefined(JLD2, :get_dataset) && isdefined(JLD2, :readmmap) && isdefined(JLD2, :ismmappable)
+        try
+            dset = JLD2.get_dataset(file, name)
+            JLD2.ismmappable(dset) && return JLD2.readmmap(dset)
+        catch
+        end
+    end
+    return read(file, name)
+end
