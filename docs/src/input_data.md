@@ -197,8 +197,8 @@ The user should then make sure that the model object being used has the followin
 The contents of `cond_cdid=<xx>_cdvt=<yymmdd>.csv` should have columns for each raw data series
 that is then used to construct a given conditional observable. The first column should be `date`
 for the quarters of the conditional horizon, and the following columns should be for the raw data series.
-For example, to obtain real GDP growth, we need to have a population forecast file with both CNP16OV and CE16OV,
-the forecasted value of nominal GDP (under pnemonic GDP),
+For example, to obtain real GDP growth, we need to have a population forecast file
+(`population_forecast_<yymmdd>.csv`, column `POPULATION`), the forecasted value of nominal GDP (under pnemonic GDP),
 and the forecasted value of the GDP deflator (under pnemonic GDPDEF) since these series are all required to compute `obs_gdp`,
 which is per-capita real GDP growth. For core inflation, we just need the index level for core PCE (under pnemonic PCEPILFE).
 
@@ -215,6 +215,8 @@ Finally, to specify which variables should have conditional observations, make s
 
 - `cond_semi_names::Vector{Symbol}`: variables when running a "semi" conditional forecast.
   For Model 1002, this means averages of the current quarter's daily financial data.
+  (The defaults include the federal funds rate; the New York Fed production forecasts of
+  ss123 set `cond_semi_names = [:obs_spread, :obs_longrate]`.)
 
 See the [default](https://github.com/FRBNY-DSGE/DSGE.jl/src/defaults.jl) settings
 for an example of how these `cond_full_names` and `cond_semi_names` are initialized.
@@ -245,7 +247,8 @@ Be certain that any significant differences are intentional. Here are also some 
     rename files of non-FRED data sources to match the specified vintage, even if the
     contents of the files would be identical.
 - Look for any immediate issues in the final dataset saved
-    (`data_dsid=<xx>_vint=<yymmdd>.csv`). If a data series in this file is all
+    (`data_dsid=<xx>_vint=<yymmdd>.csv`, or `data_cdid=<xx>_cdvt=<yymmdd>_dsid=<xx>_vint=<yymmdd>.csv`
+    when conditional data are loaded). If a data series in this file is all
     `NaN` values, then likely a non-FRED data source was not provided correctly.
 - Ensure that the column names of the data CSV match the keys of the `observables` field of
     the model object.
@@ -278,15 +281,13 @@ A sample dataset is provided for the 2015 Nov 27 vintage. To update this dataset
 julia>  m <= Setting(:data_vintage, "yymmdd")
 ```
 
-**Step 3**. Create data files for the non-FRED data sources. For model `m990`, the required data files include
-   `spf_<yymmdd>.csv` (with column `ASACX10`), `longrate_<yymmdd>.csv` (with
-   column `FYCCZA`), and `fernald_<yymmdd>.csv` (with columns `TFPJQ` and
-   `TFPKQ`). To include data on expected interest rates, the file
-   `ois_<yymmdd>.csv` is also required. To include data on population forecasts,
-   the file `population_forecst_<yymmdd>.csv` is also required (see
-   [Incorporate population forecasts](@ref). See
+**Step 3**. Create data files for the non-FRED data sources. For model `m990`, the required data file is
+   `dlx_<yymmdd>.csv` (with columns `ASACX10`, `FYCCZA`, `TFPJQ` and `TFPKQ`). To include
+   data on expected interest rates, the file `ois_<yymmdd>.csv` is also required. To include
+   data on population forecasts, the file `population_forecast_<yymmdd>.csv` is also required (see
+   [Incorporate population forecasts](@ref)). See
    [New York Fed Model Input Data](@ref frbny-data) for details on the series
-   used and links to data sources.
+   used and links to data sources, and for the files that Model 1002 (ss121 and later) reads.
 
 **Step 4**. Run `load_data(m)`; series from FRED will be downloaded and merged with the series from
    non-FRED data sources that you have already created. See [Common pitfalls](@ref) for some potential issues.

@@ -1,14 +1,21 @@
 """
 '''
 post_covid_data_mods(m, df, cond_type, fomc_dates; cm_ffr::DataFrame = DataFrame(),
-                              spd_expect_data::Bool = true, keep_Q1_spd::Bool = true, add_22Q1_ffr::Bool = true,
-                              expected_ffr::Vector{Integer} = [1,2,3,4,5,6],
-                              all_ffr_qs::Vector{Integer} = [1,2,3,4,5,6],
+                              spd_expect_data::Bool = true, keep_Q1_spd::Bool = true, add_22Q1_ffr::Bool = false,
+                              expected_ffr::Vector{Int64} = [1,2,3,4,5,6],
+                              all_ffr_qs::Vector{Int64} = [1,2,3,4,5,6],
                               fcast_date::Date = date_forecast_start(m))
 '''
 
 Neccesary manual adjustments to the dataframe when implementing subspecs 97 and above to address the covid and post-covid era.
 
+### `cm_ffr` and `add_22Q1_ffr`
+
+`cm_ffr` is the market-implied FFR curve of 6 Apr 2022 (columns `Maturity` and `4/6 Curve`,
+file `raw/expffr_cm_220420.csv`). It was used only for the 2022Q2 forecast, to fill the last row of
+the `obs_exp_nominalrate` observables. It is read only when `add_22Q1_ffr = true`; the default is
+`false`, and `load_data` does not pass `add_22Q1_ffr`, so `load_data(...; cm_ffr = ...)` has no effect
+on the data. The keyword is kept so that existing calls still work.
 """
 function post_covid_data_mods(m, df, cond_type, fomc_dates; cm_ffr::DataFrame = DataFrame(),
                               spd_expect_data::Bool = true, keep_Q1_spd::Bool = true, add_22Q1_ffr::Bool = false,

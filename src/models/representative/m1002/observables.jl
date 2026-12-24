@@ -7,7 +7,8 @@ function init_observable_mappings!(m::Model1002)
     ## 1. GDP
     ############################################################################
     gdp_fwd_transform =  function (levels)
-        # FROM: Level of nominal GDP (FRED :GDP series)        # TO:   Quarter-to-quarter percent change of real, per-capita GDP, adjusted for population smoothing
+        # FROM: Level of nominal GDP (:GDP, from haver_<vint>.csv; Haver GDP@USECON)
+        # TO:   Quarter-to-quarter percent change of real, per-capita GDP, adjusted for population smoothing
 
         levels[!,:temp] = percapita(m, :GDP, levels)
         gdp = 1000 * nominal_to_real(:temp, levels)
@@ -130,7 +131,7 @@ function init_observable_mappings!(m::Model1002)
                                              "Quarterly Log Labor Share of Real GDP")
     else
         wages_fwd_transform = function (levels)
-            # FROM: Nominal compensation per hour (:COMPNFB from FRED)
+            # FROM: Nominal compensation per hour (:COMPNFB, from haver_<vint>.csv; Haver LXNFC@USECON)
             # TO: quarter to quarter percent change of real compensation (using GDP deflator)
 
             oneqtrpctchange(nominal_to_real(:COMPNFB, levels))
@@ -459,7 +460,8 @@ function init_observable_mappings!(m::Model1002)
     # 13. GDI
     ############################################################################
     gdi_fwd_transform = function (levels)
-        # FROM: level of real per-capita income (FRED mnemonic: GDI)
+        # FROM: level of nominal GDI (:GDI, from haver_<vint>.csv; Haver GDY@USECON). It is made
+        #       per capita and real here (population and GDPDEF columns, loaded by obs_gdp)
         # TO:   approximate quarter-to-quarter percent change of real, per-capita income, adjusted
         #       for population smoothing
 
@@ -482,7 +484,8 @@ function init_observable_mappings!(m::Model1002)
 
 if subspec(m) ∉ ["ss22", "ss23"]
     for i = 1:n_mon_anticipated_shocks(m)
-        # FROM: OIS expectations of $i-period-ahead interest rates at a quarterly rate
+        # FROM: OIS expectations of $i-period-ahead interest rates at a quarterly rate (raw/ois_<vint>.csv)
+        #       (post-liftoff survey expectations are the obs_exp_nominalrate observables, from SPD)
         # TO:   Same
 
         ant_fwd_transform = function (levels)
