@@ -78,6 +78,28 @@ function load_data(m::AbstractDSGEModel; cond_type::Symbol = :none, try_disk::Bo
     if recreate_data
         println(verbose, :low, "Creating dataset...")
 
+        # SPD survey expectations: make spd_<vint>.csv from spd_raw_<vint>.csv before
+        # load_data_levels reads it for the in-sample obs_exp_nominalrate rows, so that
+        # the in-sample rows and the conditional rows below come from the same file. (Before,
+        # the file was written only in the conditional block, after load_data_levels: on the
+        # first build of a new vintage the in-sample survey rows were empty.)
+        # When the survey expectations are not conditional observables, an existing spd_<vint>.csv
+        # is never rewritten; a missing one is made only if fomc_dates are given (as the
+        # conditional block needs them for the same file).
+        spd_raw_file = inpath(m, "raw", "spd_raw_$(data_vintage(m)).csv")
+        spd_file     = inpath(m, "raw", "spd_$(data_vintage(m)).csv")
+        use_cond_spd = any(occursin.("obs_exp_nominalrate", string.(vcat(cond_semi_names(m), cond_full_names(m)))))
+        make_spd = use_cond_spd || (!isempty(expected_ffr(m)) && !isfile(spd_file) &&
+                                    isfile(spd_raw_file) && !isempty(fomc_dates))
+        if make_spd
+            spd_data = CSV.read(spd_raw_file, DataFrame, copycols = true)
+            # Transform into usable form
+            spd_data = transform_spd_data(spd_data, fomc_dates = fomc_dates)
+            CSV.write(spd_file, spd_data)
+        elseif !isempty(expected_ffr(m)) && !isfile(spd_file)
+            @warn "$spd_file not found and not made (needs $spd_raw_file and fomc_dates): the survey expectations obs_exp_nominalrate will be missing"
+        end
+
         levels = load_data_levels(m; verbose=verbose, add_vals = add_vals)
 
         if cond_type in [:semi, :full]
@@ -99,12 +121,8 @@ function load_data(m::AbstractDSGEModel; cond_type::Symbol = :none, try_disk::Bo
         end
 
         # Conditional SPD Data
-        if any(occursin.("obs_exp_nominalrate", string.(vcat(cond_semi_names(m), cond_full_names(m)))))
-            spd_data = CSV.read(inpath(m, "raw", "spd_raw_$(data_vintage(m)).csv"), DataFrame, copycols = true)
-            # Transform into usable form
-            spd_data = transform_spd_data(spd_data, fomc_dates = fomc_dates)
-            CSV.write(inpath(m, "raw", "spd_$(data_vintage(m)).csv"), spd_data)
-
+        # (spd_data was read, transformed and written to spd_<vint>.csv above)
+        if use_cond_spd
             dates = DSGE.get_quarter_ends(iterate_quarters(date_mainsample_end(m), 1), date_conditional_end(m))
             n_cond = length(dates)
 
