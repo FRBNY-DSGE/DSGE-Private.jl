@@ -41,6 +41,11 @@ functions we want to use from the `manual_data_adjustments.jl` file.
 `custom_mods` on the other hand takes in a list of functions that map the model object and
 DataFrame back to a DataFrame. This allows the user to have more flexibility with merging their
 personal data loading and transforming routines with DSGE.jl.
+
+`cm_ffr` is passed on to `post_covid_data_mods` (with `builtin_mods = [:post_covid]`). It is the
+6 Apr 2022 market-implied FFR curve used only for the 2022Q2 forecast, and it has no effect
+here because `load_data` does not set `add_22Q1_ffr` (see `?post_covid_data_mods`). The keyword
+is kept for backward compatibility.
 """
 function load_data(m::AbstractDSGEModel; cond_type::Symbol = :none, try_disk::Bool = true,
                    verbose::Symbol=:low, check_empty_columns::Bool = true,

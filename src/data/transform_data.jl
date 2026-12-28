@@ -199,11 +199,15 @@ end
 """
 ```
 function transform_spd_data(spd_df::DataFrame; column::Symbol = :MODAL_MEDIAN,
-    use_last_survey::Bool = true, use_last_meeting::Bool = true)
+    use_last_survey::Bool = true, use_last_meeting::Bool = false,
+    remove_zlb::Bool = true, interpolation::Bool = true,
+    interpolation_in_data::Bool = false, fomc_dates::Vector{Int64} = Vector{Int64}())
 ```
 Transform the raw SPD Modal Path data into a format matching that of OIS.
-Two different forecasts of the same quarter taken at different times in the same quarter are averaged.
-FFR forecasts of different FOMC meetings in the same quarter are aggregated using the implied daily FFR.
+By default (`use_last_survey = true`) only the last survey taken in each quarter is used;
+with `use_last_survey = false` the surveys taken in the same quarter are averaged.
+FFR forecasts of different FOMC meetings in the same quarter are aggregated using the implied daily FFR
+(the default `use_last_meeting = false`).
 But if data given for quarter rather than meeting, use that value for whole quarter.
 
 ### Inputs

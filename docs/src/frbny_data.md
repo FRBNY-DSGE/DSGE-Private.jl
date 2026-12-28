@@ -1,10 +1,10 @@
-# [New York Fed DSGE Model 990 Data](@id frbny-data)
+# [New York Fed DSGE Model Data](@id frbny-data)
 
 ```@meta
 CurrentModule = DSGE
 ```
 
-## Data Series
+## Data Series (Model 990)
 
 The New York Fed DSGE Model takes an CSV file containing a matrix of data as
 input. The columns of this file contain transformations of the following series
@@ -67,6 +67,38 @@ Del Negro, Marco, Marc P. Giannoni, and Frank Schorfheide. "Inflation in the
 Great Recession and New Keynesian Models." American Economic Journal:
 Macroeconomics 7.1 (2015): 168-196.
 ```
+
+## Model 1002 data (subspecs ss121 and later, e.g. ss123)
+
+The New York Fed production forecasts use Model 1002, not Model 990. Its data differ from the
+list above:
+
+- **Source.** The macro series and rates come from Haver Analytics, not FRED. They are read
+  from `raw/haver_<yymmdd>.csv` (columns with the same names as the old FRED series, e.g. `GDP`,
+  `GDPDEF`, `DFF`). Only if that file is missing does `load_data` fall back to
+  `fred_<yymmdd>.csv` or the FRED API. `ASACX10`, `FYCCZA`, `TFPJQ` and `TFPKQ` are read from
+  `raw/dlx_<yymmdd>.csv`. The New York Fed's files are made by the `data_automation` scripts of
+  the internal `proc` repository.
+- **Spread.** The corporate yield is Moody's Baa (`BAA`, Haver `FBAA@USECON`) through 2016Q3 and
+  the ICE BofA 15+ year US corporate effective yield (`BAMLC8A0C15PYEY`, Haver `FMLCU@USECON`)
+  from 2016Q4 on, minus the 10-year Treasury yield (`GS10`).
+- **Hours** (ss121 and later). `obs_hours` uses fixed age weights:
+  `100 log(3 AWHNONAG EPWFIX / 100)`, where `EPWFIX` is a weighted sum of CPS employment-to-population
+  ratios over five age groups with fixed population weights (file `raw/hoursfixedw_<yymmdd>.csv`).
+  It is not divided by the population.
+- **Additional observables.** Besides the 12 series above, Model 1002 also observes:
+  - 13: real GDI growth per capita (nominal GDI, `GDI`, Haver `GDY@USECON`, deflated by the GDP deflator);
+  - 14–19: the OIS-implied expected FFR 1–6 quarters ahead (`raw/ois_<yymmdd>.csv`, columns `ant1`…);
+  - 20: `obs_gdp1`, anticipated GDP growth (`raw/medianantgdp_<yymmdd>.csv`; no file in recent
+    vintages, so the series is all missing);
+  - 21–26: survey expectations of the FFR 1–6 quarters ahead (`obs_exp_nominalrate1`…`6`), from
+    the modal FFR path of the New York Fed's Survey of Primary Dealers / Survey of Market Expectations
+    (primary-dealer panel). `load_data` makes `raw/spd_<yymmdd>.csv` from `raw/spd_raw_<yymmdd>.csv`
+    with [`transform_spd_data`](@ref).
+- **Population.** `CNP16OV` comes from Haver (`population_mnemonic = CNP16OV__HAVER`), extended
+  with `raw/population_forecast_<yymmdd>.csv` and HP-filtered.
+
+See `src/models/representative/m1002/observables.jl` for the exact transformations.
 
 ## Interest Rate Expectations Data
 
